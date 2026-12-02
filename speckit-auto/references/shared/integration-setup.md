@@ -118,8 +118,10 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    3. Generate or validate the team-owned `## Preferred libraries` table with the same helper —
       never author it from memory:
       `node <skill-dir>/scripts/agents-rules.mjs libraries draft --repo <repo-root> --apply`.
-      It searches manifests recursively, including `*.csproj` and `Directory.Packages.props`,
-      without requiring .NET. Generated, vendor and other Git worktree directories are excluded.
+      It searches recognized declarations in `package.json`, `composer.json`, `pyproject.toml`,
+      `requirements*.txt`, `Cargo.toml`, `*.csproj` and `Directory.Packages.props` recursively,
+      without requiring .NET. Other formats and unsupported declaration syntax are skipped rather
+      than guessed. Generated, vendor and other Git worktree directories are excluded.
       It maps recognized declarations through a fixed catalog of unambiguous concerns, emits at
       most 12 `Concern | Library` rows, and appends the section after the block only when none
       exists. `action` is `draft` / `added` / `existing` / `none`. An existing section belongs to

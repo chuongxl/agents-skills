@@ -53,10 +53,7 @@ const ALLOWED_CONCERNS = new Set([
   'retry/backoff', 'parsing',
 ]);
 
-const MANIFESTS = [
-  'package.json', 'pyproject.toml', 'go.mod', 'pom.xml', 'build.gradle', 'build.gradle.kts',
-  'Cargo.toml', 'composer.json', 'Gemfile', 'pubspec.yaml',
-];
+const MANIFESTS = ['package.json', 'pyproject.toml', 'Cargo.toml', 'composer.json'];
 const SKIP_DIRS = new Set([
   '.git', '.worktrees', 'worktrees', 'node_modules', 'vendor', 'bin', 'obj', 'dist', 'build',
   'target', '.venv', 'venv', '__pycache__',
@@ -80,14 +77,15 @@ function markers(text) {
  * Status: none | malformed | legacy | unsupported | newer | valid.
  */
 export function parseBlock(text) {
-  const { starts, ends } = markers(text);
+  const offset = text.startsWith('\uFEFF') ? 1 : 0;
+  const { starts, ends } = markers(text.slice(offset));
   if (!starts.length && !ends.length) return { status: 'none', version: null, supported: false };
   if (starts.length !== 1 || ends.length !== 1 || ends[0].index <= starts[0].index) {
     return { status: 'malformed', version: null, supported: false };
   }
 
-  const start = starts[0].index;
-  const end = ends[0].index + ends[0][0].length;
+  const start = offset + starts[0].index;
+  const end = offset + ends[0].index + ends[0][0].length;
   const body = text.slice(start, end);
   const version = starts[0][1] ? Number(starts[0][1]) : null;
 
@@ -219,10 +217,12 @@ function ensureClaudeImport(repo, dryRun) {
   return 'import_added';
 }
 
+const PREFERRED_HEADING = /^(?:\uFEFF)?##[ \t]+Preferred libraries[ \t]*$/m;
+
 export function parsePreferredLibraries(text) {
   if (text === null) return [];
   const lf = toLf(text);
-  const heading = lf.match(/^##[ \t]+Preferred libraries[ \t]*$/m);
+  const heading = lf.match(PREFERRED_HEADING);
   if (!heading) return [];
   const rest = lf.slice(heading.index + heading[0].length);
   const next = rest.match(/^##[ \t]+/m);
@@ -255,16 +255,98 @@ function manifestFiles(repo) {
   return files;
 }
 
+function addLibrary(tokens, name, python = false) {
+  const normalize = (value) => python ? value.toLowerCase().replace(/[-_.]+/g, '-') : value;
+  const library = [...CATALOG.keys()].find((key) => normalize(key) === normalize(name));
+  if (library) tokens.add(library);
+}
+
+function stripTomlComments(text) {
+  let out = '';
+  let quote = null;
+  let triple = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (triple) {
+        if (quote === '"' && ch === '\\' && i + 1 < text.length) {
+          i += 1;
+        } else if (text.slice(i, i + 3) === quote.repeat(3)) {
+          quote = null;
+          triple = false;
+          i += 2;
+        } else if (ch === '\n') out += '\n';
+      } else {
+        out += ch;
+        if (quote === '"' && ch === '\\' && i + 1 < text.length) out += text[++i];
+        else if (ch === quote) quote = null;
+      }
+    } else if (ch === '#') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i += 1;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      triple = text.slice(i, i + 3) === ch.repeat(3);
+      if (triple) i += 2;
+      else out += ch;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function addRequirement(tokens, value) {
+  const match = value.match(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]+\])?\s*(?=$|[<>=!~;@])/);
+  if (match) addLibrary(tokens, match[1], true);
+}
+
+function addTomlDependencies(tokens, text, isPython) {
+  let section = '';
+  let array = null;
+  for (const line of stripTomlComments(text).split(/\r?\n/)) {
+    const heading = line.match(/^\s*\[([^\[\]]+)\]\s*$/);
+    if (heading && array === null) {
+      section = heading[1].trim();
+      continue;
+    }
+    if (isPython) {
+      if (array === null) {
+        const startsArray = section === 'project'
+          ? line.match(/^\s*dependencies\s*=\s*\[(.*)$/)
+          : section === 'project.optional-dependencies'
+            ? line.match(/^\s*[\w-]+\s*=\s*\[(.*)$/)
+            : null;
+        if (startsArray) array = startsArray[1];
+      } else {
+        array += `\n${line}`;
+      }
+      if (array !== null) {
+        const withoutStrings = array.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '');
+        if (withoutStrings.includes(']')) {
+          for (const match of array.matchAll(/"([^"\\]*)"|'([^']*)'/g)) addRequirement(tokens, match[1] ?? match[2]);
+          array = null;
+        }
+        continue;
+      }
+    }
+    const isDependencyTable = isPython
+      ? /^tool\.poetry\.(?:dependencies|group\.[^.]+\.dependencies)$/.test(section)
+      : /^(?:dependencies|dev-dependencies|build-dependencies|target\..+\.dependencies)$/.test(section);
+    if (!isDependencyTable) continue;
+    const entry = line.match(/^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*=\s*["'{]/);
+    if (entry) addLibrary(tokens, entry[1] ?? entry[2] ?? entry[3], isPython);
+  }
+}
+
 function declaredTokens(repo) {
   const tokens = new Set();
   for (const file of manifestFiles(repo)) {
     const name = path.basename(file);
     const text = fs.readFileSync(file, 'utf8');
-    let searchText = text;
     if (/\.csproj$/i.test(name) || name === 'Directory.Packages.props') {
-      const xml = text.replace(/<!--[\s\S]*?-->/g, '');
+      const xml = text.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
       for (const tag of xml.matchAll(/<PackageReference\b[^>]*>/gi)) {
-        const attribute = tag[0].match(/\b(?:Include|Update)\s*=\s*["']([^"']+)["']/i);
+        const attribute = tag[0].match(/\bInclude\s*=\s*["']([^"']+)["']/i);
         const library = attribute && [...CATALOG.keys()].find((key) => key.toLowerCase() === attribute[1].toLowerCase());
         if (library) tokens.add(library);
       }
@@ -273,20 +355,17 @@ function declaredTokens(repo) {
     if (name === 'package.json' || name === 'composer.json') {
       try {
         const manifest = JSON.parse(text);
-        searchText = JSON.stringify({
+        const dependencies = {
           ...(manifest.dependencies ?? {}),
           ...(manifest.optionalDependencies ?? {}),
           ...(manifest.require ?? {}),
-        });
-      } catch {
-        searchText = '';
-      }
-    }
-    for (const [library] of CATALOG) {
-      const escaped = library.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (new RegExp(`(^|[^A-Za-z0-9_@./-])${escaped}([^A-Za-z0-9_@./-]|$)`, 'm').test(searchText)) {
-        tokens.add(library);
-      }
+        };
+        for (const dependency of Object.keys(dependencies)) addLibrary(tokens, dependency);
+      } catch { /* Invalid JSON supplies no dependencies. */ }
+    } else if (name === 'pyproject.toml' || name === 'Cargo.toml') {
+      addTomlDependencies(tokens, text, name === 'pyproject.toml');
+    } else if (/^requirements.*\.txt$/.test(name)) {
+      for (const line of text.split(/\r?\n/)) addRequirement(tokens, line.split(/\s+#/)[0]);
     }
   }
   return tokens;
@@ -330,7 +409,9 @@ function librariesCommand(repo, subcommand, apply) {
   }
 
   if (subcommand !== 'draft') fail('usage: agents-rules.mjs libraries <draft|validate> --repo <path> [--apply]');
-  if (existing.length) return { ok: true, action: 'existing', rows: existing };
+  if (text !== null && PREFERRED_HEADING.test(toLf(text))) {
+    return { ok: true, action: 'existing', rows: existing };
+  }
 
   const rows = draftLibraries(repo);
   if (!rows.length) return { ok: true, action: 'none', rows: [] };
@@ -346,7 +427,7 @@ function librariesCommand(repo, subcommand, apply) {
     const eol = eolBefore(text ?? '', (text ?? '').length);
     const body = table.replace(/\n/g, eol);
     const base = text ?? '';
-    fs.writeFileSync(file, base + appendGap(base, eol) + body, { flag: stat ? 'a' : 'w' });
+    fs.writeFileSync(file, appendGap(base, eol) + body, { flag: stat ? 'a' : 'wx' });
   }
   return { ok: true, action: apply ? 'added' : 'draft', rows };
 }
@@ -360,12 +441,9 @@ export function run({ repo, dryRun = false, claudeImport = false, template = rea
   const current = stat ? fs.readFileSync(file, 'utf8') : null;
   const parsed = current === null ? { status: 'none', version: null, supported: false } : parseBlock(current);
 
-  let result;
-  try {
-    result = upsertBlock(current, template);
-  } catch {
-    result = { action: 'malformed', text: current, previousVersion: parsed.version };
-  }
+  const result = dryRun && parsed.status === 'malformed'
+    ? { action: 'malformed', text: current, previousVersion: parsed.version }
+    : upsertBlock(current, template);
   const changed = result.text !== current;
   if (changed && !dryRun && result.action !== 'malformed') {
     writeAtomic(file, result.text, stat ? stat.mode & 0o777 : undefined);
@@ -389,7 +467,7 @@ export function run({ repo, dryRun = false, claudeImport = false, template = rea
     template_version: template.version,
     preferred_libraries: safeRows,
   };
-  if (claudeImport) {
+  if (claudeImport && result.action !== 'malformed') {
     // In a dry run AGENTS.md may not exist yet, so a symlinked CLAUDE.md cannot be resolved.
     report.claude_md = dryRun && current === null && fs.existsSync(path.join(root, 'CLAUDE.md'))
       ? 'unknown'
@@ -431,7 +509,8 @@ function parseArgs(argv) {
   return options;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) &&
+    fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const options = parseArgs(process.argv.slice(2));
     const report = options.command === 'libraries'

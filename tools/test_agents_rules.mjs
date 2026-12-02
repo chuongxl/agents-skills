@@ -97,11 +97,17 @@ test('malformed markers stop without writing', () => {
   ]) {
     const dir = repo({ 'AGENTS.md': text });
     assert.throws(() => upsertBlock(text, template), /malformed/);
-    const report = run({ repo: dir });
+    assert.throws(() => run({ repo: dir }), /malformed/);
+    const report = run({ repo: dir, dryRun: true });
     assert.equal(report.action, 'malformed');
     assert.equal(report.status, 'malformed');
     assert.equal(report.changed, false);
     assert.equal(agents(dir), text);
+    const result = cli('apply', '--repo', dir, '--claude-import');
+    assert.equal(result.status, 2);
+    assert.match(JSON.parse(result.stderr).error, /malformed/);
+    assert.equal(agents(dir), text);
+    assert.equal(fs.existsSync(path.join(dir, 'CLAUDE.md')), false);
   }
 });
 
@@ -135,6 +141,16 @@ test('CRLF files and a BOM are preserved', () => {
   assert.ok(text.startsWith('\uFEFF# Project\r\n\r\nUse pnpm.\r\n\r\n<!-- speckit-auto'));
   assert.equal(text.replace(/\r\n/g, '').includes('\n'), false);
   assert.equal(run({ repo: dir }).action, 'unchanged');
+});
+
+test('a BOM directly before a block survives validation and replacement', () => {
+  const original = `\uFEFF${template.block}\n`;
+  const dir = repo({ 'AGENTS.md': original });
+  assert.equal(parseBlock(original).status, 'valid');
+  assert.equal(run({ repo: dir }).action, 'unchanged');
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), original.replace('Reuse first', 'Reuse never'));
+  assert.equal(run({ repo: dir }).action, 'updated');
+  assert.equal(agents(dir), original);
 });
 
 test('mixed EOLs and trailing whitespace survive byte for byte', () => {
@@ -221,6 +237,15 @@ test('CLI rejects bad usage with exit 2', () => {
   assert.equal(cli('libraries', 'draft').status, 2);
 });
 
+test('CLI works when the helper is invoked through a symlink', () => {
+  const dir = repo();
+  const link = path.join(dir, 'agents-rules.mjs');
+  fs.symlinkSync(helper, link);
+  const result = spawnSync(process.execPath, [link, 'check', '--repo', dir], { encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).action, 'created');
+});
+
 test('preferred libraries are drafted from declared dependencies only', () => {
   const dir = repo({
     'package.json': JSON.stringify({
@@ -244,6 +269,69 @@ test('preferred libraries are drafted from declared dependencies only', () => {
   assert.equal(cli('libraries', 'validate', '--repo', dir).status, 0);
 });
 
+test('drafting a table appends once without changing existing file bytes', () => {
+  const original = '\uFEFF# Project\r\nKeep trailing spaces.  \n\n';
+  const dir = repo({
+    'AGENTS.md': original,
+    'package.json': JSON.stringify({ dependencies: { zod: '^3' } }),
+  });
+  assert.equal(cli('libraries', 'draft', '--repo', dir, '--apply').status, 0);
+  const text = agents(dir);
+  assert.ok(text.startsWith(original));
+  assert.equal(text.match(/# Project/g).length, 1);
+  assert.equal(text.match(/## Preferred libraries/g).length, 1);
+  assert.equal(cli('libraries', 'draft', '--repo', dir, '--apply').status, 0);
+  assert.equal(agents(dir), text);
+});
+
+test('an existing preferred libraries heading is never rewritten or duplicated', () => {
+  for (const original of ['## Preferred libraries\n\nTeam notes\n', '\uFEFF## Preferred libraries\n']) {
+    const dir = repo({
+      'AGENTS.md': original,
+      'package.json': JSON.stringify({ dependencies: { zod: '^3' } }),
+    });
+    const result = cli('libraries', 'draft', '--repo', dir, '--apply');
+    assert.equal(result.status, 0);
+    assert.equal(JSON.parse(result.stdout).action, 'existing');
+    assert.equal(agents(dir), original);
+  }
+});
+
+test('manifest comments and non-dependency fields are not treated as dependencies', () => {
+  const dir = repo({
+    'pyproject.toml': '[project]\nname = "demo"\ndescription = "requests"\ndependencies = []\n# requests is not a dependency\n',
+    'package.json': JSON.stringify({ description: 'zod', dependencies: { custom: 'npm:axios@^1' } }),
+    'requirements.txt': '# pytest\n-r other.txt\n',
+    'Cargo.toml': '[package]\nname = "csv-parse"\n# date-fns\n',
+    'pom.xml': '<project><!-- requests --><description>axios</description></project>',
+    'build.gradle': '// got\n',
+    'Gemfile': '# requests\n',
+    'pubspec.yaml': '# zod\n',
+    'go.mod': 'module example.com/requests\n',
+  });
+  assert.deepEqual(draftLibraries(dir), []);
+});
+
+test('does not confuse different package names or .NET updates with declarations', () => {
+  const dir = repo({
+    'package.json': JSON.stringify({ dependencies: { date_fns: '^3' } }),
+    'src/app.csproj': '<Project><PackageReference Update="CsvHelper" Version="33" /></Project>',
+  });
+  assert.deepEqual(draftLibraries(dir), []);
+});
+
+test('recognizes Python dependency declarations without interpreting comments', () => {
+  const dir = repo({
+    'pyproject.toml': '[project]\ndependencies = [\n  "requests>=2", # zod\n]\n[tool.poetry.dependencies]\npython = "^3"\nloguru = "^0.7"\n',
+    'requirements-dev.txt': 'pytest>=8 # axios\n',
+  });
+  assert.deepEqual(draftLibraries(dir), [
+    { concern: 'HTTP client', library: 'requests' },
+    { concern: 'logging', library: 'loguru' },
+    { concern: 'testing', library: 'pytest' },
+  ]);
+});
+
 test('discovers nested manifests without scanning generated directories or other repositories', () => {
   const dir = repo({
     'src/app/app.csproj': '<Project><ItemGroup><PackageReference Include="CsvHelper" Version="33" /></ItemGroup></Project>',
@@ -263,7 +351,7 @@ test('discovers nested manifests without scanning generated directories or other
 
 test('does not mistake .NET comments or central version declarations for package references', () => {
   const dir = repo({
-    'src/app/app.csproj': '<Project><!-- <PackageReference Include="CsvHelper" /> --></Project>',
+    'src/app/app.csproj': '<Project><!-- <PackageReference Include="CsvHelper" /> --><![CDATA[<PackageReference Include="CsvHelper" />]]></Project>',
     'Directory.Packages.props': '<Project><ItemGroup><PackageVersion Include="xunit" Version="2" /></ItemGroup></Project>',
   });
   assert.deepEqual(draftLibraries(dir), []);
