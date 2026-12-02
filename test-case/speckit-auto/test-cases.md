@@ -3,6 +3,9 @@
 Scope: decision flow and outputs only, covering both `github-speckit` and `superpowers`, across
 all three host agents (GitHub Copilot, Claude Code, OpenCode).
 
+[PR 88 live results](pr88-live-results.md) cover two .NET 10 fixtures on Copilot CLI,
+one per provider, including setup, coding-rule reuse, verification recovery and draft PR delivery.
+
 | ID | Scenario | Preconditions | Steps | Expected result | Provider coverage |
 |---|---|---|---|---|---|
 | T01 | Setup: valid `--integration github-speckit` | No config exists | Run `/speckit-auto --integration github-speckit` | Writes repo-local `.speckit/integration.json`, reports resolved provider, file path, next command | Both |
@@ -47,7 +50,7 @@ all three host agents (GitHub Copilot, Claude Code, OpenCode).
 | T40 | PR body quality | Stage 06 PR step, verification passed | Open or reuse the PR | Body has Why, What changed, Quality evidence (review status, checks, criteria table), Authorization; an existing PR gets its body refreshed, not duplicated | Both |
 | T41 | PR base | Feature branch cut from `develop`, repo default is `main`, `develop` is on origin | Reach Stage 06 PR step | PR targets `develop`; with `develop` absent on origin it targets the default branch | Both |
 | T42 | Setup: coding rules, no `AGENTS.md` | Repo has no `AGENTS.md`; clean tree | Run `/speckit-auto --integration <provider>` | Creates `AGENTS.md` with the marked coding-rules block, persists `coding_rules: true`, commits `chore(agents): add speckit-auto coding rules` containing only that file (plus `CLAUDE.md` on Claude Code), no push; post-setup message names the action and commit | Both |
-| T43 | Setup: coding rules, existing `AGENTS.md` | `AGENTS.md` has project content and no block | Run setup | Block appended after the existing content, which is byte-identical; a `## Preferred libraries` table is drafted after the block from declared dependencies only | Both |
+| T43 | Setup: coding rules, existing `AGENTS.md` | `AGENTS.md` has project content and no block; include a .NET fixture with `src/App/App.csproj` declaring CsvHelper and `tests/App.Tests/App.Tests.csproj` declaring xunit, and no root project manifest | Run setup | Block appended after the existing content, which is byte-identical; a `## Preferred libraries` table is drafted after the block from declared dependencies only, including CSV/CsvHelper and testing/xunit discovered in nested manifests; an existing table is never edited | Both |
 | T44 | Setup: re-run is a no-op | Block already current | Run setup again | Helper reports `unchanged`; no diff, no commit; an existing `## Preferred libraries` section is not edited | Both |
 | T45 | Setup: block refreshed | Block edited by hand, or older `vN` | Run setup | Only the text between the markers is replaced; a block with a newer `vN` than the installed skill is left alone (`newer`) | Both |
 | T46 | Setup: opt-out and dirty file | (a) `coding_rules: false` in the existing config; (b) `AGENTS.md` has uncommitted edits | Run setup | (a) step skipped, `false` preserved, nothing written; (b) block written but not committed, and the message says so | Both |

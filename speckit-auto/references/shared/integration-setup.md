@@ -108,12 +108,17 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
       with `action` = `created` (no `AGENTS.md` existed) | `appended` | `updated` | `unchanged` |
       `newer` (the repo already carries a later block; left alone), plus `claude_md` when asked.
       Never write or repair the block by hand.
-   3. If `AGENTS.md` has no `## Preferred libraries` heading and the repo has dependency manifests,
-      append that section **after** the end marker: a `Concern | Library` table of at most 12 rows,
-      listing only libraries the manifests declare and whose concern is unambiguous (dates,
-      validation, HTTP client, data access, auth, logging, testing). No versions, no library that is
-      not declared, no guessed concern; nothing unambiguous → add no section. An existing section
-      belongs to the team and is never edited.
+   3. If `AGENTS.md` has no `## Preferred libraries` heading, discover dependency manifests
+      **recursively inside the repo**, not only at its root. Include nested `*.csproj` and central
+      `Directory.Packages.props` files for .NET; ignore generated/build/vendor directories and
+      other worktrees. Read declared dependencies before deciding there are no suitable rows.
+      Append that section **after** the end marker: a `Concern | Library` table of at most 12 rows,
+      listing only declared libraries whose concern is unambiguous (CSV, dates, validation, HTTP
+      client, data access, auth, logging, testing). No versions, no undeclared library, no guessed
+      concern. For example, a declared `CsvHelper` belongs under CSV; a declared `xunit` belongs
+      under testing. An existing section belongs to the team and is never edited.
+      Before committing, confirm the section exists when at least one suitable dependency was
+      found. Otherwise report why no rows qualify; do not silently skip discovery or the table.
    4. Commit only what this step wrote. Sub-step 1 found pre-existing edits → leave the files
       uncommitted and say so. Otherwise, when anything changed:
       `git add -- AGENTS.md` (and `CLAUDE.md` when `claude_md` is `created` or `import_added`), then
