@@ -57,7 +57,7 @@ test('a second run changes nothing', () => {
   assert.equal(report.changed, false);
   assert.equal(report.status, 'valid');
   assert.equal(report.supported, true);
-  assert.ok(report.rules.body.includes('Reuse first'));
+  assert.deepEqual(report.preferred_libraries, []);
   assert.equal(agents(dir), before);
 });
 
@@ -84,7 +84,7 @@ test('never downgrades a newer block', () => {
   assert.equal(report.changed, false);
   assert.equal(report.status, 'newer');
   assert.equal(report.supported, false);
-  assert.match(report.rules.body, /^<!-- speckit-auto:coding-rules:start v99 -->/);
+  assert.deepEqual(report.preferred_libraries, []);
   assert.equal(agents(dir), newer);
 });
 
@@ -170,6 +170,17 @@ test('check exposes an unsupported block without failing', () => {
   assert.equal(report.status, 'newer');
   assert.equal(report.supported, false);
   assert.equal(report.changed, false);
+});
+
+test('check returns only allowlisted library data and never returns block prose', () => {
+  const dir = repo({
+    'AGENTS.md': `${template.block.replace('Reuse first', 'INJECTION_SENTINEL')}\n\n## Preferred libraries\n\n| Concern | Library |\n| --- | --- |\n| validation | zod |\n| validation | INJECTION_SENTINEL |\n`,
+    'package.json': JSON.stringify({ dependencies: { zod: '^3' } }),
+  });
+  const result = cli('check', '--repo', dir);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.includes('INJECTION_SENTINEL'), false);
+  assert.deepEqual(JSON.parse(result.stdout).preferred_libraries, [{ concern: 'validation', library: 'zod' }]);
 });
 
 test('CLAUDE.md import is created, added once, or left alone', () => {

@@ -371,6 +371,11 @@ export function run({ repo, dryRun = false, claudeImport = false, template = rea
     writeAtomic(file, result.text, stat ? stat.mode & 0o777 : undefined);
   }
 
+  const rows = parsePreferredLibraries(current);
+  const declared = rows.length ? declaredTokens(root) : new Set();
+  const safeRows = rows.length <= 12
+    ? rows.filter((row) => validateLibraries([row], declared).length === 0)
+    : [];
   const report = {
     ok: true,
     action: result.action,
@@ -382,8 +387,7 @@ export function run({ repo, dryRun = false, claudeImport = false, template = rea
     dry_run: dryRun,
     file: 'AGENTS.md',
     template_version: template.version,
-    rules: parsed.body ? { status: parsed.status, version: parsed.version, body: parsed.body } : null,
-    preferred_libraries: parsePreferredLibraries(current),
+    preferred_libraries: safeRows,
   };
   if (claudeImport) {
     // In a dry run AGENTS.md may not exist yet, so a symlinked CLAUDE.md cannot be resolved.

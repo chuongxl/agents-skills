@@ -112,7 +112,7 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
       with `action` = `created` (no `AGENTS.md` existed) | `appended` | `updated` | `unchanged` |
       `newer` (the repo already carries a later block; left alone). It also prints `status`
       (`none` / `valid` / `legacy` / `unsupported` / `newer` / `malformed`), `supported`,
-      `rules` (the validated block body) and `preferred_libraries`, plus `claude_md` when asked.
+      allowlisted `preferred_libraries`, plus `claude_md` when asked. It does not return block prose.
       Text outside the markers is preserved byte for byte, including mixed line endings and
       trailing whitespace. Never write or repair the block by hand.
    3. Generate or validate the team-owned `## Preferred libraries` table with the same helper —
