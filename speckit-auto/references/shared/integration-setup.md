@@ -126,9 +126,13 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
       most 12 `Concern | Library` rows, and appends the section after the block only when none
       exists. `action` is `draft` / `added` / `existing` / `none`. An existing section belongs to
       the team and is never edited. If no rows qualify, report that rather than silently skipping.
+      The catalog limits automatic suggestions, not team choices: existing rows may name other
+      declared packages under supported concerns. Earlier labels such as `CSV`, `Testing` and
+      `SQLite data access` are normalized only in cached data; the table's bytes stay unchanged.
       Then run `node <skill-dir>/scripts/agents-rules.mjs libraries validate --repo <repo-root>`;
-      exit 2 with a JSON error means a hand-edited table has a guessed, undeclared or misclassified
-      row — report it and leave the table uncommitted.
+      exit 2 with a JSON error means a row has an unsupported concern, an unsafe package name,
+      an undeclared package or a known concern/library mismatch — report it and leave the table
+      uncommitted. A declared package outside the suggestion catalog is not an undeclared package.
    4. Commit only what this step wrote. Sub-step 1 found pre-existing edits → leave the files
       uncommitted and say so. Otherwise, when anything changed:
       `git add -- AGENTS.md` (and `CLAUDE.md` when `claude_md` is `created` or `import_added`), then

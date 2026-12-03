@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.10.1-blue)
+![Version](https://img.shields.io/badge/version-0.10.2-blue)
 
-**Version**: 0.10.1
+**Version**: 0.10.2
 **Author**: Alex Nguyen
 
 ## Overview
@@ -199,7 +199,9 @@ project's root `AGENTS.md`, which coding agents load in every session:
 - **Your part:** setup drafts a `## Preferred libraries` table (concern → library) deterministically
   from **declared, non-dev** dependencies through a fixed catalog of unambiguous concerns, capped
   at 12 rows. It is yours to edit and is never overwritten; `agents-rules.mjs libraries validate`
-  rejects hand-edited rows that are guessed, undeclared or misclassified.
+  accepts other declared packages under supported concerns and recognizes earlier concern labels
+  without rewriting the table. It rejects unsafe names, undeclared packages, unsupported concerns
+  and known concern/library mismatches.
 - **Commit:** `chore(agents): add speckit-auto coding rules`, separate from any feature work and
   not pushed. Merge it into the base branch — pipeline worktrees are cut from there.
 - **Opt out / back in:** set `"coding_rules": false` in `.speckit/integration.json`, or re-enable

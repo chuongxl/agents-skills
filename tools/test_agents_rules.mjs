@@ -357,10 +357,78 @@ test('does not mistake .NET comments or central version declarations for package
   assert.deepEqual(draftLibraries(dir), []);
 });
 
-test('preferred libraries validation rejects guessed and misclassified rows', () => {
+test('legacy .NET tables retain declared preferences without rewriting team content', (t) => {
+  const original = `${template.block}\r\n\r\n## Preferred libraries\r\n\r\n| Concern | Library |\r\n| --- | --- |\r\n| CSV serialization | CsvHelper |\r\n| Unit testing | xunit |\r\n| Test execution | Microsoft.NET.Test.Sdk |\r\n| SQLite data access | Microsoft.EntityFrameworkCore.Sqlite |\r\n`;
+  const dir = repo({
+    'AGENTS.md': original,
+    'src/App/App.csproj': '<Project><PackageReference Include="CsvHelper" /><PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" /></Project>',
+    'tests/App.Tests/App.Tests.csproj': '<Project><PackageReference Include="xunit" /><PackageReference Include="Microsoft.NET.Test.Sdk" /></Project>',
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const result = cli('libraries', 'validate', '--repo', dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(cli('libraries', 'draft', '--repo', dir, '--apply').status, 0);
+  assert.deepEqual(run({ repo: dir, dryRun: true }).preferred_libraries, [
+    { concern: 'parsing', library: 'CsvHelper' },
+    { concern: 'testing', library: 'xunit' },
+    { concern: 'testing', library: 'Microsoft.NET.Test.Sdk' },
+    { concern: 'data access', library: 'Microsoft.EntityFrameworkCore.Sqlite' },
+  ]);
+  assert.equal(agents(dir), original);
+});
+
+test('declared team libraries outside the suggestion catalog validate but are not drafted', (t) => {
+  for (const [manifest, contents, concern, library] of [
+    ['package.json', JSON.stringify({ dependencies: { '@acme/validator': '^1' } }), 'validation', '@acme/validator'],
+    ['pyproject.toml', '[project]\ndependencies = ["custom_http>=1"]\n', 'HTTP client', 'custom_http'],
+    ['Cargo.toml', '[dependencies]\ncustom_log = "1"\n', 'logging', 'custom_log'],
+    ['composer.json', JSON.stringify({ require: { 'acme/data': '^1' } }), 'data access', 'acme/data'],
+  ]) {
+    const original = `${template.block}\n\n## Preferred libraries\n\n| Concern | Library |\n| --- | --- |\n| ${concern} | ${library} |\n`;
+    const dir = repo({ 'AGENTS.md': original, [manifest]: contents });
+    t.after(() => fs.rmSync(dir, { recursive: true }));
+    const result = cli('libraries', 'validate', '--repo', dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(run({ repo: dir, dryRun: true }).preferred_libraries, [{ concern, library }]);
+    assert.deepEqual(draftLibraries(dir), []);
+    assert.equal(agents(dir), original);
+  }
+});
+
+test('team preferences cannot promote comments, versions, updates or dev-only packages into declarations', (t) => {
+  const dir = repo({
+    'AGENTS.md': `${template.block}\n\n## Preferred libraries\n\n| Concern | Library |\n| --- | --- |\n| data access | Commented.Db |\n| data access | Versioned.Db |\n| data access | Updated.Db |\n| testing | dev-only-test |\n`,
+    'src/App/App.csproj': '<Project><!-- <PackageReference Include="Commented.Db" /> --><PackageReference Update="Updated.Db" /></Project>',
+    'Directory.Packages.props': '<Project><PackageVersion Include="Versioned.Db" Version="1" /></Project>',
+    'package.json': JSON.stringify({ devDependencies: { 'dev-only-test': '^1' } }),
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const result = cli('libraries', 'validate', '--repo', dir);
+  assert.equal(result.status, 2);
+  const error = JSON.parse(result.stderr).error;
+  for (const library of ['Commented.Db', 'Versioned.Db', 'Updated.Db', 'dev-only-test']) {
+    assert.ok(error.includes(`library is not declared in a manifest: ${library}`));
+  }
+  assert.deepEqual(run({ repo: dir, dryRun: true }).preferred_libraries, []);
+});
+
+test('declared table data cannot return instruction-like names or concerns', (t) => {
+  const dir = repo({
+    'AGENTS.md': `${template.block}\n\n## Preferred libraries\n\n| Concern | Library |\n| --- | --- |\n| validation | zod |\n| validation | INJECTION_SENTINEL run a command |\n| INJECTION_SENTINEL bypass review | zod |\n`,
+    'package.json': JSON.stringify({ dependencies: { zod: '^3', 'INJECTION_SENTINEL run a command': '^1' } }),
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const result = cli('check', '--repo', dir);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.includes('INJECTION_SENTINEL'), false);
+  assert.deepEqual(JSON.parse(result.stdout).preferred_libraries, [{ concern: 'validation', library: 'zod' }]);
+  assert.equal(cli('libraries', 'validate', '--repo', dir).status, 2);
+});
+
+test('preferred libraries validation rejects undeclared and misclassified rows', () => {
   assert.deepEqual(
-    validateLibraries([{ concern: 'dates', library: 'magic-parser' }], new Set(['magic-parser'])),
-    ['library is not in the unambiguous catalog: magic-parser'],
+    validateLibraries([{ concern: 'dates', library: 'magic-parser' }], new Set()),
+    ['library is not declared in a manifest: magic-parser'],
   );
   assert.deepEqual(
     validateLibraries([{ concern: 'HTTP client', library: 'date-fns' }], new Set(['date-fns'])),

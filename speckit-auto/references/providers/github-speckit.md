@@ -25,7 +25,8 @@ content and never writes implementation code itself.
 
 1. **Read the return value.** Empty, an error, or a skill-tool failure → treat as failure; do not
    proceed.
-2. **Verify the expected artifact on disk** (non-empty, in the worktree):
+2. **Verify completion evidence**: writing steps require their non-empty artifact in the
+   worktree; read-only steps require their returned report.
 
    | Skill | Expected artifact |
    |-------|------------------|
@@ -34,12 +35,18 @@ content and never writes implementation code itself.
    | `speckit-plan` | `specs/<feature_folder>/plan.md` |
    | `speckit-checklist` | `specs/<feature_folder>/checklist.md` |
    | `speckit-tasks` | `specs/<feature_folder>/tasks.md` |
-   | `speckit-analyze` | `specs/<feature_folder>/analyze.md` or updated tasks |
+   | `speckit-analyze` | non-empty returned structured analysis report (read-only; no output file required) |
    | `speckit-implement` | source/test files written in the worktree |
    | `speckit-converge` | return value reports convergence status |
 
-3. **Missing/empty artifact** → the skill did not do its work: retry the same skill once, then
-   stop and report the exact return value plus the file-check result.
+   `speckit-analyze` must not write `analyze.md` or modify tasks. Consume its returned findings
+   and coverage report; an empty or unstructured return is incomplete evidence. A report is not
+   an automatic pass: resolve any blocking findings through the provider's spec/plan/tasks
+   skills and the Stage 02 self-review gate before implementation. Do not modify the analyzer's
+   installed instructions or synthesize a file to satisfy this check.
+
+3. **Missing/empty completion evidence** → the skill did not do its work: retry the same skill
+   once, then stop and report the exact return value plus the failed evidence check.
 4. **On pass** → next step immediately, same turn.
 
 Unresolvable skill name → provider validation failure: load

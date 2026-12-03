@@ -52,6 +52,21 @@ const ALLOWED_CONCERNS = new Set([
   'dates', 'validation', 'HTTP client', 'data access', 'auth', 'logging', 'testing',
   'retry/backoff', 'parsing',
 ]);
+const CONCERN_NAMES = new Map([
+  ...[...ALLOWED_CONCERNS].map((concern) => [concern.toLowerCase(), concern]),
+  ['csv', 'parsing'],
+  ['csv serialization', 'parsing'],
+  ['csv parsing', 'parsing'],
+  ['unit testing', 'testing'],
+  ['test execution', 'testing'],
+  ['xunit test runner', 'testing'],
+  ['test coverage', 'testing'],
+  ['sqlite data access', 'data access'],
+  ['sql server data access', 'data access'],
+  ['authentication', 'auth'],
+  ['authentication ui', 'auth'],
+]);
+const PACKAGE_NAME = /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 const MANIFESTS = ['package.json', 'pyproject.toml', 'Cargo.toml', 'composer.json'];
 const SKIP_DIRS = new Set([
@@ -256,9 +271,11 @@ function manifestFiles(repo) {
 }
 
 function addLibrary(tokens, name, python = false) {
+  if (!PACKAGE_NAME.test(name)) return;
   const normalize = (value) => python ? value.toLowerCase().replace(/[-_.]+/g, '-') : value;
   const library = [...CATALOG.keys()].find((key) => normalize(key) === normalize(name));
-  if (library) tokens.add(library);
+  tokens.add(library ?? name);
+  if (python && !library) tokens.add(normalize(name));
 }
 
 function stripTomlComments(text) {
@@ -347,8 +364,10 @@ function declaredTokens(repo) {
       const xml = text.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
       for (const tag of xml.matchAll(/<PackageReference\b[^>]*>/gi)) {
         const attribute = tag[0].match(/\bInclude\s*=\s*["']([^"']+)["']/i);
-        const library = attribute && [...CATALOG.keys()].find((key) => key.toLowerCase() === attribute[1].toLowerCase());
-        if (library) tokens.add(library);
+        if (attribute) {
+          const library = [...CATALOG.keys()].find((key) => key.toLowerCase() === attribute[1].toLowerCase());
+          addLibrary(tokens, library ?? attribute[1]);
+        }
       }
       continue;
     }
@@ -387,9 +406,12 @@ export function validateLibraries(rows, declared) {
   const violations = [];
   if (rows.length > 12) violations.push('table has more than 12 rows');
   for (const { concern, library } of rows) {
-    if (!ALLOWED_CONCERNS.has(concern)) violations.push(`concern not allowed: ${concern}`);
-    if (!CATALOG.has(library)) violations.push(`library is not in the unambiguous catalog: ${library}`);
-    else if (CATALOG.get(library) !== concern) violations.push(`concern/library mismatch: ${concern} -> ${library}`);
+    const normalizedConcern = CONCERN_NAMES.get(concern.trim().toLowerCase());
+    if (!normalizedConcern) violations.push(`concern not allowed: ${concern}`);
+    if (!PACKAGE_NAME.test(library)) violations.push(`library is not a package name: ${library}`);
+    if (CATALOG.has(library) && CATALOG.get(library) !== normalizedConcern) {
+      violations.push(`concern/library mismatch: ${concern} -> ${library}`);
+    }
     if (!declared.has(library)) violations.push(`library is not declared in a manifest: ${library}`);
   }
   return violations;
@@ -453,6 +475,7 @@ export function run({ repo, dryRun = false, claudeImport = false, template = rea
   const declared = rows.length ? declaredTokens(root) : new Set();
   const safeRows = rows.length <= 12
     ? rows.filter((row) => validateLibraries([row], declared).length === 0)
+      .map(({ concern, library }) => ({ concern: CONCERN_NAMES.get(concern.trim().toLowerCase()), library }))
     : [];
   const report = {
     ok: true,
