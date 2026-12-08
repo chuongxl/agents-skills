@@ -18,7 +18,7 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 | T08 | Manual requirement intake | Provider already resolved | Run `/speckit-auto "add X"` | Starts Stage 01 immediately from requirement text | Both |
 | T09 | Jira intake happy path | Jira MCP server connected, valid issue URL | Run `/speckit-auto --issue <url>` | Loads `references/pipeline/jira-intake.md`, reads via MCP (no `.env`), gets compact brief + ticket snapshot path, continues pipeline same turn | Both |
 | T10 | Jira URL resolution from turn text | No explicit `--issue`, but URL appears in user message | Paste Jira URL in text | Treats as `--issue` mode and runs Jira intake | Both |
-| T11 | Jira MCP missing | `--issue` used, no Jira MCP tools available | Run `/speckit-auto --issue <url>` | Points to setup guidance and asks the user to connect it; never asks for tokens, no curl fallback, no downstream stage runs | Both |
+| T11 | Jira MCP missing | `--issue` used, no Jira MCP tools available | Run `/speckit-auto --issue <url>` | Stops and asks the user to connect the Atlassian MCP; no token request or curl fallback, no downstream stage runs | Both |
 | T12 | Jira 401/403 | MCP not authorized for the site | Run `/speckit-auto --issue <url>` | Reports auth/permission error, stops | Both |
 | T13 | Jira 404 | Bad issue key/URL | Run `/speckit-auto --issue <url>` | Reports issue not found, asks to confirm key | Both |
 | T14 | Stage 01 branch gate | Clean repo | Run normal pipeline | Creates/switches branch before any other stage work | Both |

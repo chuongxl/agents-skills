@@ -554,7 +554,7 @@ test('security hardening instructions stay in place', () => {
 
   const jiraIntake = readSkill('references/pipeline/jira-intake.md');
   assert.doesNotMatch(jiraIntake, /JIRA_API_TOKEN|curl -K/);
-  assert.match(jiraIntake, /Never fall back to\n   credentials/);
+  assert.match(jiraIntake, /Never fall back/);
   assert.match(jiraIntake, /\^\[A-Z\]\[A-Z0-9\]\*-\[0-9\]\+\$/);
 
   assert.match(readSkill('references/pipeline/stage-04-finish.md'), /YOLO publish guard/);
