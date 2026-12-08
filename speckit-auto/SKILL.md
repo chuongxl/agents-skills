@@ -178,9 +178,9 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - Requirement text, or an issue link via `--issue <jira or github issue url>`
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
-- Jira credentials in the project root `.env` (gitignored) when using `--issue`:
-  `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` — consumed by `jira-to-speckit`; never printed.
-  Not needed for GitHub issue URLs, which use an authenticated `gh`.
+- Jira credentials in the project root `.env` (gitignored) when using `--issue` with a Jira URL
+  (GitHub issue URLs use an authenticated `gh`): `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` —
+  consumed by `jira-to-speckit`; never printed.
 
 ## Output Behavior
 

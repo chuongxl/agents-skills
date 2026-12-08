@@ -226,7 +226,7 @@ repo map.
 
 ## Sub-Skill Dependencies
 
-- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot (`--issue` with a Jira URL only)
+- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot
 - `speckit-code-review` — authoritative JSON pass/fail gate; the only way Stage 03 exits
 - `create-verification-skill` — generates/updates the project's `verify-<app>` skill; conditional
   on the `verification` opt-in persisted at `--integration` setup time; not needed if verification
