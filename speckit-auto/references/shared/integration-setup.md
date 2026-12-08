@@ -141,6 +141,31 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    5. Any failure here (Node.js unavailable, helper exit 2 for malformed markers, an invalid `Preferred libraries`
       table, or a non-regular `AGENTS.md`) is reported with the helper's error quoted and does **not** abort setup.
 
+3b. **Jira MCP (project config)** — `--issue` with a Jira URL needs a connected Atlassian MCP server
+   ([../pipeline/jira-intake.md](../pipeline/jira-intake.md)). Ask via the host ask tool: **"Will this
+   project read Jira issues?"** No, or no answer → skip and say so.
+
+   | Host | Project file | Server entry |
+   |------|--------------|--------------|
+   | Claude Code, GitHub Copilot | `<repo-root>/.mcp.json` | `mcpServers.atlassian` = `{"type": "http", "url": "https://mcp.atlassian.com/v2/mcp"}` |
+   | OpenCode | `<repo-root>/opencode.json` (or the existing `opencode.jsonc`) | `mcp.servers.atlassian` = `{"type": "remote", "url": "https://mcp.atlassian.com/v2/mcp"}` |
+   | Hermes Agent | none | write nothing; tell the user to add the server in Hermes' own MCP settings |
+
+   1. Read the host's file (Copilot also reads `.github/mcp.json`). A server whose name or URL mentions
+      `atlassian` or `jira` → keep it, write nothing, report its name.
+   2. Otherwise ask once before writing, showing the file and the entry. Declined or no answer → write
+      nothing and show the entry.
+   3. Add only that entry; keep every other server and setting. An existing `opencode.json` that puts
+      servers directly under `mcp` → follow that shape. A file that cannot be parsed or safely merged →
+      leave it unchanged and show the entry. Never put tokens or other credentials in the file.
+   4. Leave the file uncommitted. Tell the user to review and commit it to the base branch (pipeline
+      worktrees are cut from there), restart the session, approve the server and sign in.
+   5. A config file is not a connection: never report Jira as working from this step. Hosts may store
+      the sign-in per endpoint, not per project, so projects using the same URL can share one login —
+      tell the user to check that it can reach this project's Jira site.
+
+   Any failure here is reported and does **not** abort setup.
+
 4. **Post-setup message** (always shown — whether install ran or was skipped):
 
    - **github-speckit:**
@@ -182,4 +207,5 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
 5. Report: resolved provider, verification opt-in result (enabled/disabled, and the generated
    skill's commit hash if enabled), the coding-rules result (helper `action`, `claude_md` when
-   requested, commit hash or the reason nothing was committed), and file path written. **END TURN.**
+   requested, commit hash or the reason nothing was committed), the Jira MCP result (skipped, existing
+   server, entry added, or entry shown only), and file path written. **END TURN.**

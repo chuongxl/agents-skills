@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.12.0"
+  version: "0.13.0"
 ---
 
 # Speckit Auto
@@ -177,7 +177,7 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - Requirement text, or an issue link via `--issue <jira or github issue url>`
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
-- For a Jira `--issue` URL: a connected Jira/Atlassian MCP server. No `.env` credentials are read.
+- For a Jira `--issue` URL: a connected Jira/Atlassian MCP server. No `.env` credentials are read. `--integration` setup can add it to the project's MCP config.
 
 ## Output Behavior
 

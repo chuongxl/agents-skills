@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.12.0-blue)
+![Version](https://img.shields.io/badge/version-0.13.0-blue)
 
-**Version**: 0.12.0
+**Version**: 0.13.0
 **Author**: Alex Nguyen
 
 ## Overview
@@ -183,6 +183,14 @@ Provider installs are **pinned to verified commits** in
 app to be launched unattended) and `commit_ticket` (default `true`: set `false` to keep the Jira snapshot
 `ticket.md` out of commits). Commits stage explicit paths and stop on credential-like files; under `--yolo`
 a diff touching CI/release config the spec does not name stops the run before the push.
+
+### Jira MCP in the project
+
+Jira `--issue` runs need an Atlassian MCP server. Setup asks whether the project reads Jira and, if no
+server is configured, offers to add one to `.mcp.json` (Claude Code, Copilot) or `opencode.json`
+(OpenCode); Hermes Agent is configured in its own settings. The file holds no credentials and is left
+uncommitted. Commit it to the base branch, restart, approve the server and sign in. A sign-in may be
+shared by projects that use the same endpoint, so check it reaches this project's Jira site.
 
 ### Coding rules in `AGENTS.md`
 

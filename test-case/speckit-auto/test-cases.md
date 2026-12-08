@@ -118,6 +118,13 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
 
+## Setup Jira MCP checks
+
+- `--integration`, Jira = No or unanswered: no MCP file is read for writing, created or changed.
+- Jira = Yes with an existing Atlassian/Jira server: file unchanged, server name reported.
+- Jira = Yes, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted.
+- Unparseable config file, declined write, or Hermes Agent: nothing written, user told what to add, setup still completes.
+
 ## Minimum pass criteria
 
 - All setup, precedence, intake, stage-boundary, and failure-path cases return the expected output shape.
