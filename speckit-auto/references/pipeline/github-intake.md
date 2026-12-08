@@ -9,10 +9,9 @@ from `.env` are used and none are ever requested.
    of the current repo's `origin` remote when that is a GitHub Enterprise host, otherwise
    `github.com`. A `/pull/<n>` URL → report that PRs go through `--pr-fix` and stop. Any other
    shape or host → ask once for a valid issue URL.
-2. **Fetch** (read-only), first available:
-   - GitHub MCP: the issue read tool (`issue_read`, method `get`, then `get_comments`).
-   - Fallback: `gh issue view <n> -R <owner>/<repo> --json number,title,body,state,labels,assignees,milestone,comments`
-     (add `--hostname <host>` for GHES).
+2. **Fetch** (read-only) with GitHub MCP: the issue read tool (`issue_read`, method `get`, then
+   `get_comments`). No MCP tools or not connected → stop (terminal tool error) and ask the user to
+   enable the GitHub MCP server and re-run `--integration`; there is no `gh` fallback.
 
    Auth, 404 or rate-limit failure → report it without printing tokens and stop (terminal tool
    error). Never fetch with credentials taken from the URL or the issue text.

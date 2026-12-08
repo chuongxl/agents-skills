@@ -27,7 +27,7 @@ The pipeline:
 1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
    framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
    if missing), project context from
-   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (Jira MCP server for Jira, GitHub MCP/`gh` for GitHub Issues).
+   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (Jira MCP server for Jira, GitHub MCP for GitHub Issues).
 2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
    interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
    spec/plan commit before implementation starts.
@@ -126,7 +126,7 @@ skill speckit-auto "Add two-factor authentication to login form"
 # Jira pipeline (project set up with tracker=jira; requires a connected Atlassian MCP server)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
-# GitHub issue pipeline (project set up with tracker=github; uses GitHub MCP or `gh`, no .env keys)
+# GitHub issue pipeline (project set up with tracker=github; uses GitHub MCP, no .env keys)
 skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
 
 # Fully automated: no human checkpoints
@@ -293,7 +293,7 @@ or prove compliance by a live host. Record manual results separately.
 | Symptom | Fix |
 |---------|-----|
 | "Which provider?" on every run | Run `--integration <provider>` once to persist |
-| GitHub intake fails | Ensure the GitHub MCP server is connected or `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
+| GitHub intake fails | Ensure the GitHub MCP server is connected (re-run `--integration` to verify), and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
 | Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site; re-run `--integration jira` setup to re-detect it |
 | Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
 | Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |

@@ -59,7 +59,7 @@ plus `create-verification-skill` if you plan to opt into verification.
 ### `speckit-auto` (issue intake)
 
 `--issue` reads Jira through a connected Atlassian MCP server
-(https://github.com/atlassian/atlassian-mcp-server) and GitHub issues through GitHub MCP or `gh`.
+(https://github.com/atlassian/atlassian-mcp-server) and GitHub issues through the GitHub MCP server.
 `--integration` setup detects the Jira MCP server and shows how to connect it. No `.env`
 credentials are needed.
 

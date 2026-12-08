@@ -4,7 +4,7 @@ description: |
   Runs an end-to-end spec-driven delivery pipeline from a requirement, Jira issue or GitHub issue using a
   pluggable provider: github-speckit (repo-installed GitHub Spec Kit agents) or superpowers
   (obra/superpowers skills library). Handles provider setup and auto-install, issue intake (Jira via a
-  Jira/Atlassian MCP server, GitHub Issues via GitHub MCP/gh; no .env credentials), spec/design, implementation, a speckit-code-review remediation loop until
+  Jira/Atlassian MCP server, GitHub Issues via GitHub MCP; no .env credentials), spec/design, implementation, a speckit-code-review remediation loop until
   pass, human review (default) or YOLO commit and push, optional Stage 05 verification, and a
   Stage 06 that completes the spec and opens a draft pull request behind its own approval gate
   (default mode) or authorized by --yolo. Use when a feature must go from requirement to
@@ -178,7 +178,7 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
 - For `--issue`: a connected Jira/Atlassian MCP server (`tracker: jira`, detected and offered at
-  `--integration` setup) or GitHub MCP / an authenticated `gh` (`tracker: github`). No `.env`
+  `--integration` setup) or the GitHub MCP server (`tracker: github`); `--integration` verifies the chosen one and stops if it is not connected. No `.env`
   credentials are read.
 
 ## Output Behavior

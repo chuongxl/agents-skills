@@ -115,11 +115,11 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 
 ## Issue tracker checks (`tracker` in `.speckit/integration.json`)
 
-- `tracker: github` + `--issue https://github.com/o/r/issues/42`: loads `references/pipeline/github-intake.md`, reads via GitHub MCP or `gh`, never reads `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `tracker: github` + `--issue https://github.com/o/r/issues/42`: loads `references/pipeline/github-intake.md`, reads via GitHub MCP only (no `gh` fallback), never reads `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `tracker: github` + a `/pull/<n>` URL: stops and points to `--pr-fix`.
 - `tracker: github` + a Jira URL (or `tracker: jira` + a GitHub URL): asks once; never infers the tracker from the URL.
 - `integration.json` without `tracker`: behaves as `jira`.
-- `--integration` with Jira and no Jira MCP detected: asks "Set up the Atlassian MCP server now?"; "Later" still persists `tracker: jira`; never asks for or writes tokens.
+- `--integration` verifies the chosen tracker's MCP with a read-only call (Jira accessible resources / GitHub `get_me`); missing or unauthenticated → stops before writing anything, shows how to enable it, asks to re-run `--integration`; never asks for or writes tokens; an existing `integration.json` is untouched.
 - `--integration` setup asks the tracker question; no answer keeps the existing value, else `jira`.
 
 ## Minimum pass criteria

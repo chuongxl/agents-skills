@@ -7,9 +7,9 @@ or curl path: `JIRA_*` variables are never read, requested or printed.
 1. **Find the Jira MCP tools.** Use the host's tool discovery to look for the Atlassian/Jira MCP
    server (see [../shared/host-adaptation.md](../shared/host-adaptation.md)). Typical read tools:
    `getJiraIssue`, `getAccessibleAtlassianResources`, `searchJiraIssuesUsingJql`; names differ by
-   host/prefix, so match by capability. None found → run the detection and setup guidance in
-   [../shared/integration-setup.md](../shared/integration-setup.md) step 2b, ask the user to
-   connect it, then continue Stage 01 in the same run once available. Never fall back to
+   host/prefix, so match by capability. None found or not connected → stop (terminal tool error) and ask the user to
+   enable it and re-run `--integration` (see
+   [../shared/integration-setup.md](../shared/integration-setup.md) step 2b). Never fall back to
    credentials, `curl` or scraping the browse page.
 2. **Parse the URL.** `https://<site>/browse/<KEY>` (also `…/jira/software/projects/<P>/boards/…?selectedIssue=<KEY>`);
    `<KEY>` must match `^[A-Z][A-Z0-9]*-[0-9]+$`. The URL is used only to extract the site and key.
