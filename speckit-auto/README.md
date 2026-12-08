@@ -2,7 +2,7 @@
 
 ![Version](https://img.shields.io/badge/version-0.10.2-blue)
 
-**Version**: 0.10.2
+**Version**: 0.11.0
 **Author**: Alex Nguyen
 
 ## Overview
