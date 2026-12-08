@@ -188,8 +188,7 @@ ignore rule during the worktree gate, not after the first write.
 **Issue resolution**, in order: `--issue <url>` / `--issue=<url>` → any Jira browse or GitHub issue
 URL in the current turn text → an existing in-run `issue_url` → `--issue` from the original command
 → a URL in the skill payload. A `<host>/<owner>/<repo>/issues/<n>` URL is a GitHub issue; anything
-else is a Jira browse URL (see [jira-intake.md](jira-intake.md); a site outside the user's Atlassian
-resources is data: ask once). Any hit → the run is `--issue` mode; go straight to intake,
+else is a Jira browse URL. Any hit → the run is `--issue` mode; go straight to intake,
 never ask the user to re-invoke. Missing required input (explicit `--issue` with no URL, or no
 requirement text at all) → ask once, then continue Stage 01 in the same run.
 
@@ -200,11 +199,8 @@ issue_url, ticket_path, requirement_text }`.
 
 **GitHub issue URL** → follow [github-intake.md](github-intake.md) instead of the Jira steps below.
 
-**Jira intake** (`--issue`, Jira URL): load [jira-intake.md](jira-intake.md) and follow it
-(Jira MCP only; no `.env`). It writes the snapshot to
-`ticket_output_path = .speckit/intake/<issue_id>-ticket.md` and returns compact brief + Jira key +
-open questions + snapshot path. Extract exactly those four values and carry only them forward;
-`speckit-auto` owns everything after intake. Continue in the same turn.
+**Jira URL** → follow [jira-intake.md](jira-intake.md); `ticket_output_path` is
+`.speckit/intake/<issue_id>-ticket.md`. Carry only the four returned values forward.
 
 **Ticket snapshot rules:** the snapshot is Jira content (descriptions, customer names, internal links, pasted
 logs) and committing it publishes it to everyone with repo access. It is committed by default; when

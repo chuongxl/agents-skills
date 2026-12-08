@@ -115,7 +115,7 @@ Speckit Auto is auto-discovered from `~/.agents/skills/` or the repository's `.g
 Install the skill from the Superpowers skills library, or copy the skill directory to `~/.claude/skills/`.
 
 #### Local Usage (Standalone)
-Clone the skill; for `--issue` with Jira, connect the Atlassian MCP server.
+Clone the skill.
 
 ### First Use: Default Mode (With Human Review)
 
@@ -306,7 +306,6 @@ or prove compliance by a live host. Record manual results separately.
 
 ## Notes
 
-- No Jira credentials are read or stored by this skill; Jira access goes through the host's MCP server.
 - Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
   (`<artifact_folder>/ticket.md`) is committed with the artifacts.
 - The Jira execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
