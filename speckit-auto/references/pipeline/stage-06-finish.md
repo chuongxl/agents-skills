@@ -82,9 +82,10 @@ only — it is not an authorization to publish.
    `gh pr create --draft --base <base> --head <branch> --title <t> --body-file <f>`. Title:
    the implementation commit subject, or `feat(<artifact_id>): <spec summary>` when that subject
    is not a conventional-commit line. Body, written to a file under the run's temp directory:
-   - **Why**: the requirement summary, and in `--issue` mode only the Jira key, the Jira link and the
-     one-line title. Never paste the ticket description, comments, attachments or customer data into the
-     body: the full snapshot is `ticket.md` in the branch (when it is committed), and the PR must not
+   - **Why**: the requirement summary, and in `--issue` mode only the ticket key, the ticket link and
+     the one-line title. For a GitHub issue add a `Closes #<n>` line (`Closes <owner>/<repo>#<n>` when
+     the PR is in another repository). Never paste the ticket description, comments, attachments or
+     customer data into the body: the full snapshot is `ticket.md` in the branch (when it is committed), and the PR must not
      republish it somewhere with a wider audience.
    - **What changed**: a short summary from the spec, and the spec path.
    - **Quality evidence**: `speckit-code-review` status; the Stage 03 `checks` list (name and

@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.12.0-blue)
+![Version](https://img.shields.io/badge/version-0.12.2-blue)
 
-**Version**: 0.12.0
+**Version**: 0.12.2
 **Author**: Alex Nguyen
 
 ## Overview
