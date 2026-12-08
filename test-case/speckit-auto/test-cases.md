@@ -123,6 +123,8 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `--integration`, Jira = No or unanswered: no MCP file is read for writing, created or changed.
 - Jira = Yes with an existing Atlassian/Jira server: file unchanged, server name reported.
 - Jira = Yes, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted.
+- Own account = Yes: the project file holds only a `${<VAR>}` or `{file:...}` reference; setup never asks for, reads or writes the token; an unignored `.claude/settings.local.json` is flagged.
+- Own account in two projects: each host session sends that project's credential, also from a git worktree.
 - Unparseable config file, declined write, or Hermes Agent: nothing written, user told what to add, setup still completes.
 
 ## Minimum pass criteria

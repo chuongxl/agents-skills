@@ -189,8 +189,12 @@ a diff touching CI/release config the spec does not name stops the run before th
 Jira `--issue` runs need an Atlassian MCP server. Setup asks whether the project reads Jira and, if no
 server is configured, offers to add one to `.mcp.json` (Claude Code, Copilot) or `opencode.json`
 (OpenCode); Hermes Agent is configured in its own settings. The file holds no credentials and is left
-uncommitted. Commit it to the base branch, restart, approve the server and sign in. A sign-in may be
-shared by projects that use the same endpoint, so check it reaches this project's Jira site.
+uncommitted. Commit it to the base branch, restart and approve the server.
+
+A browser sign-in may be shared by projects that use the same endpoint. A project that needs its own
+Atlassian account uses an API token instead: the project file references it and you store it yourself, in
+`.claude/settings.local.json` (Claude Code), an environment variable (Copilot) or
+`~/.config/atlassian-mcp/<repo>` (OpenCode). Your organization admin must allow API-token authentication.
 
 ### Coding rules in `AGENTS.md`
 
