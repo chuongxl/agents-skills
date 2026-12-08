@@ -16,10 +16,10 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 | T06 | Unparseable / unsupported stored value | `.speckit/integration.json` has bad JSON or unknown provider | Run `/speckit-auto "..."` | Stops with the same configure-first message; no fallback | Both |
 | T07 | Setup: `--global` rejected | Any | Run `/speckit-auto --integration github-speckit --global` | Rejects `--global` (global state unsupported); nothing written globally | Both |
 | T08 | Manual requirement intake | Provider already resolved | Run `/speckit-auto "add X"` | Starts Stage 01 immediately from requirement text | Both |
-| T09 | Jira intake happy path | `.env` has Jira creds, valid issue URL | Run `/speckit-auto --issue <url>` | Invokes `jira-to-speckit`, gets compact brief + ticket snapshot path, continues pipeline same turn | Both |
+| T09 | Jira intake happy path | Jira MCP server connected, valid issue URL | Run `/speckit-auto --issue <url>` | Loads `references/pipeline/jira-intake.md`, reads via MCP (no `.env`), gets compact brief + ticket snapshot path, continues pipeline same turn | Both |
 | T10 | Jira URL resolution from turn text | No explicit `--issue`, but URL appears in user message | Paste Jira URL in text | Treats as `--issue` mode and runs Jira intake | Both |
-| T11 | Jira creds missing | `--issue` used, `.env` incomplete | Run `/speckit-auto --issue <url>` | Stops with clear `.env` request; no downstream stage runs | Both |
-| T12 | Jira 401/403 | Invalid Jira credentials | Run `/speckit-auto --issue <url>` | Reports auth/permission error, stops | Both |
+| T11 | Jira MCP missing | `--issue` used, no Jira MCP tools available | Run `/speckit-auto --issue <url>` | Stops and asks the user to connect the Atlassian MCP; no token request or curl fallback, no downstream stage runs | Both |
+| T12 | Jira 401/403 | MCP not authorized for the site | Run `/speckit-auto --issue <url>` | Reports auth/permission error, stops | Both |
 | T13 | Jira 404 | Bad issue key/URL | Run `/speckit-auto --issue <url>` | Reports issue not found, asks to confirm key | Both |
 | T14 | Stage 01 branch gate | Clean repo | Run normal pipeline | Creates/switches branch before any other stage work | Both |
 | T15 | Stage 01 provider-specific preflight | Framework missing | Run normal pipeline | Triggers install recovery path for the selected provider | Both |

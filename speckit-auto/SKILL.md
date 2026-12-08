@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.11.0"
+  version: "0.12.0"
 ---
 
 # Speckit Auto
@@ -117,7 +117,7 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/shared/integration-setup.md` | `--integration` present (setup runs; no stage file loads) |
 | `references/providers/<provider>-install.md` | provider validation fails — never on a healthy run |
 | `references/providers/pins.md` | an install flow or `--integration` setup installs a provider — the only source of provider versions |
-| `references/pipeline/jira-fallback.md` | `--issue` run with a Jira URL and `jira-to-speckit` is unavailable |
+| `references/pipeline/jira-intake.md` | `--issue` run with a Jira URL |
 | `references/pipeline/github-intake.md` | `--issue` run with a GitHub issue URL |
 | `assets/execution-report-template.md` | `--issue` run, at execution-report init |
 
@@ -153,7 +153,6 @@ unrelated spec completed.
 
 | Sub-skill | Purpose | Invocation |
 |-----------|---------|------------|
-| `jira-to-speckit` | Jira fetch + compaction (steps 1–5 only) + ticket snapshot write; only for Jira URLs | `skill` tool, name `jira-to-speckit` |
 | `speckit-code-review` | Authoritative JSON pass/fail review gate | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
@@ -178,9 +177,7 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - Requirement text, or an issue link via `--issue <jira or github issue url>`
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
-- Jira credentials in the project root `.env` (gitignored) when using `--issue` with a Jira URL
-  (GitHub issue URLs use an authenticated `gh`): `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` —
-  consumed by `jira-to-speckit`; never printed.
+- For a Jira `--issue` URL: a connected Jira/Atlassian MCP server. No `.env` credentials are read.
 
 ## Output Behavior
 

@@ -549,12 +549,11 @@ test('security hardening instructions stay in place', () => {
   const intake = readSkill('references/pipeline/stage-01-intake.md');
   assert.doesNotMatch(intake, /submodule update --init --recursive/);
   assert.match(intake, /protocol\.file\.allow=never/);
-  assert.match(intake, /host equals the host of `JIRA_URL`/);
+  assert.match(intake, /jira-intake\.md/);
   assert.match(intake, /commit_ticket/);
 
-  const fallback = readSkill('references/pipeline/jira-fallback.md');
-  assert.match(fallback, /starts with `https:\/\//);
-  assert.match(fallback, /\^\[A-Z\]\[A-Z0-9\]\*-\[0-9\]\+\$/);
+  const jiraIntake = readSkill('references/pipeline/jira-intake.md');
+  assert.doesNotMatch(jiraIntake, /JIRA_API_TOKEN|curl -K/);
 
   assert.match(readSkill('references/pipeline/stage-04-finish.md'), /YOLO publish guard/);
   const verify = readSkill('references/pipeline/stage-05-verification.md');

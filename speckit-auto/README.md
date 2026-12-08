@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.10.2-blue)
+![Version](https://img.shields.io/badge/version-0.12.0-blue)
 
-**Version**: 0.11.0
+**Version**: 0.12.0
 **Author**: Alex Nguyen
 
 ## Overview
@@ -51,7 +51,7 @@ The pipeline:
 
 ## Install
 
-Copy the `speckit-auto` folder (with `speckit-code-review` and `jira-to-speckit`) into the host's
+Copy the `speckit-auto` folder (with `speckit-code-review`) into the host's
 skill directory: `~/.agents/skills/` (Copilot), `~/.claude/skills/` (Claude Code),
 `~/.config/opencode/skills/` (OpenCode), or `~/.hermes/skills/` (Hermes Agent; `/opt/data/skills/`
 inside its Docker container). The skill is auto-discovered from those locations.
@@ -115,7 +115,7 @@ Speckit Auto is auto-discovered from `~/.agents/skills/` or the repository's `.g
 Install the skill from the Superpowers skills library, or copy the skill directory to `~/.claude/skills/`.
 
 #### Local Usage (Standalone)
-Clone the skill and ensure `.env` credentials are configured if using `--issue` with Jira.
+Clone the skill.
 
 ### First Use: Default Mode (With Human Review)
 
@@ -123,7 +123,7 @@ Clone the skill and ensure `.env` credentials are configured if using `--issue` 
 # Requirement pipeline (default mode, human review at the end)
 skill speckit-auto "Add two-factor authentication to login form"
 
-# Jira pipeline (requires JIRA_URL/JIRA_USERNAME/JIRA_API_TOKEN in the root .env)
+# Jira pipeline (requires a connected Atlassian MCP server)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
 # GitHub issue pipeline (uses `gh`, no .env keys)
@@ -226,7 +226,6 @@ repo map.
 
 ## Sub-Skill Dependencies
 
-- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot
 - `speckit-code-review` — authoritative JSON pass/fail gate; the only way Stage 03 exits
 - `create-verification-skill` — generates/updates the project's `verify-<app>` skill; conditional
   on the `verification` opt-in persisted at `--integration` setup time; not needed if verification
@@ -248,7 +247,7 @@ other file loads at the exact moment its step runs:
 | `references/shared/host-adaptation.md` | a step needs an ask tool, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs (no stage file loads at all) |
 | `references/providers/<provider>-install.md` | provider validation failed — never on a healthy run |
-| `references/pipeline/jira-fallback.md` | `jira-to-speckit` unavailable on a Jira `--issue` run |
+| `references/pipeline/jira-intake.md` | `--issue` run with a Jira URL |
 | `references/pipeline/github-intake.md` | `--issue` run with a GitHub issue URL |
 
 Rules enforced by the skill: never load the unselected provider, never load a stage you are not
@@ -295,7 +294,7 @@ or prove compliance by a live host. Record manual results separately.
 |---------|-----|
 | "Which provider?" on every run | Run `--integration <provider>` once to persist |
 | GitHub intake fails | Ensure `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
-| Jira intake fails | Ensure root `.env` has all three `JIRA_*` keys; test with `jira-to-speckit` directly |
+| Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site |
 | Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
 | Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |
 | Event initialization/write error | Repair the reported cause and validate existing history before resume; never delete/truncate events to continue |
@@ -307,7 +306,6 @@ or prove compliance by a live host. Record manual results separately.
 
 ## Notes
 
-- Jira credentials live only in the gitignored root `.env`; never printed, never committed.
 - Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
   (`<artifact_folder>/ticket.md`) is committed with the artifacts.
 - The Jira execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
