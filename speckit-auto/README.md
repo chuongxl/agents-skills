@@ -2,12 +2,12 @@
 
 ![Version](https://img.shields.io/badge/version-0.10.2-blue)
 
-**Version**: 0.10.2
+**Version**: 0.11.0
 **Author**: Alex Nguyen
 
 ## Overview
 
-Speckit Auto runs a complete spec-driven delivery pipeline from a requirement or Jira issue:
+Speckit Auto runs a complete spec-driven delivery pipeline from a requirement, Jira issue or GitHub issue:
 intake, spec/design, implementation, an automatic `speckit-code-review` remediation loop until
 pass, then human review (default mode) or fully automated (YOLO mode) commit and push, optional verification, and a gated draft PR.
 
@@ -27,7 +27,7 @@ The pipeline:
 1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
    framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
    if missing), project context from
-   `docs/guidelines/architecture.md`, Jira intake via `jira-to-speckit` when `--issue` is used.
+   `docs/guidelines/architecture.md`, issue intake when `--issue` is used.
 2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
    interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
    spec/plan commit before implementation starts.
@@ -126,6 +126,9 @@ skill speckit-auto "Add two-factor authentication to login form"
 # Jira pipeline (requires JIRA_URL/JIRA_USERNAME/JIRA_API_TOKEN in the root .env)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
+# GitHub issue pipeline (uses `gh`, no .env keys)
+skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
+
 # Fully automated: no human checkpoints
 skill speckit-auto --yolo --issue https://jira.example.com/browse/PROJ-456
 
@@ -223,7 +226,7 @@ repo map.
 
 ## Sub-Skill Dependencies
 
-- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot (`--issue` only)
+- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot
 - `speckit-code-review` — authoritative JSON pass/fail gate; the only way Stage 03 exits
 - `create-verification-skill` — generates/updates the project's `verify-<app>` skill; conditional
   on the `verification` opt-in persisted at `--integration` setup time; not needed if verification
@@ -245,7 +248,8 @@ other file loads at the exact moment its step runs:
 | `references/shared/host-adaptation.md` | a step needs an ask tool, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs (no stage file loads at all) |
 | `references/providers/<provider>-install.md` | provider validation failed — never on a healthy run |
-| `references/pipeline/jira-fallback.md` | `jira-to-speckit` unavailable on an `--issue` run |
+| `references/pipeline/jira-fallback.md` | `jira-to-speckit` unavailable on a Jira `--issue` run |
+| `references/pipeline/github-intake.md` | `--issue` run with a GitHub issue URL |
 
 Rules enforced by the skill: never load the unselected provider, never load a stage you are not
 in, never re-read a file already in context, and drop stage-local context (interviews, failed
@@ -290,6 +294,7 @@ or prove compliance by a live host. Record manual results separately.
 | Symptom | Fix |
 |---------|-----|
 | "Which provider?" on every run | Run `--integration <provider>` once to persist |
+| GitHub intake fails | Ensure `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
 | Jira intake fails | Ensure root `.env` has all three `JIRA_*` keys; test with `jira-to-speckit` directly |
 | Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
 | Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |

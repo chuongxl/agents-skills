@@ -113,6 +113,11 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `superpowers`: pipeline stage refs live under `references/pipeline/` and the provider adapter under `references/providers/superpowers.md`; output mentions `superpowers:*` skills.
 - Both: the chosen provider never changes mid-run; stage files load only the selected provider's adapter.
 
+## Issue tracker checks
+
+- `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
+
 ## Minimum pass criteria
 
 - All setup, precedence, intake, stage-boundary, and failure-path cases return the expected output shape.

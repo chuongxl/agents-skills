@@ -84,7 +84,7 @@ authorized destinations.
     stage failure, failed required commit, or failed push stops the run with the exact error
     quoted.
 
-11. **`--issue` record keeping.** The lowercase Jira key is the artifact id prefix and stays
+11. **`--issue` record keeping.** The lowercase ticket key (Jira key, or `gh-<n>` for GitHub issues) is the artifact id prefix and stays
     stable across reruns. The ticket snapshot lives at `<artifact_folder>/ticket.md`, is committed
     with the other artifacts, and is never read back into context wholesale. Stage 01 intake has
     **no interview gate** — continue to Stage 02 immediately after input is collected.
