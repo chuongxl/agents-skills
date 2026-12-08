@@ -27,7 +27,7 @@ The pipeline:
 1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
    framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
    if missing), project context from
-   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (`jira-to-speckit` for Jira, `gh` read for GitHub Issues).
+   `docs/guidelines/architecture.md`, issue intake when `--issue` is used.
 2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
    interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
    spec/plan commit before implementation starts.

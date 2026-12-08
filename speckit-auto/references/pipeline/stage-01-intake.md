@@ -199,8 +199,7 @@ branch_created, branch_name, source_repo_path, event_helper_path, run_id, issue_
 issue_url, ticket_path, requirement_text }`.
 `branch_created` must be true before any provider call, `jira-to-speckit` call, or intake step.
 
-**GitHub intake** (`--issue`, GitHub issue URL): load [github-intake.md](github-intake.md) and
-follow it instead of the Jira steps below; it returns the same four values (ticket key `GH-<n>`).
+**GitHub issue URL** → follow [github-intake.md](github-intake.md) instead of the Jira steps below.
 
 **Jira intake** (`--issue`, Jira URL): invoke the `skill` tool with name `jira-to-speckit`, passing the URL
 and `ticket_output_path = .speckit/intake/<issue_id>-ticket.md`. **Scope constraint:** instruct it
