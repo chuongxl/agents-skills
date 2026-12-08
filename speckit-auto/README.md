@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.10.2-blue)
+![Version](https://img.shields.io/badge/version-0.12.0-blue)
 
-**Version**: 0.10.2
+**Version**: 0.12.0
 **Author**: Alex Nguyen
 
 ## Overview
@@ -27,7 +27,7 @@ The pipeline:
 1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
    framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
    if missing), project context from
-   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (`jira-to-speckit` for Jira, direct GitHub MCP/`gh` read for GitHub Issues).
+   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (Jira MCP server for Jira, GitHub MCP/`gh` for GitHub Issues).
 2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
    interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
    spec/plan commit before implementation starts.
@@ -51,7 +51,7 @@ The pipeline:
 
 ## Install
 
-Copy the `speckit-auto` folder (with `speckit-code-review` and `jira-to-speckit`) into the host's
+Copy the `speckit-auto` folder (with `speckit-code-review`) into the host's
 skill directory: `~/.agents/skills/` (Copilot), `~/.claude/skills/` (Claude Code),
 `~/.config/opencode/skills/` (OpenCode), or `~/.hermes/skills/` (Hermes Agent; `/opt/data/skills/`
 inside its Docker container). The skill is auto-discovered from those locations.
@@ -115,7 +115,7 @@ Speckit Auto is auto-discovered from `~/.agents/skills/` or the repository's `.g
 Install the skill from the Superpowers skills library, or copy the skill directory to `~/.claude/skills/`.
 
 #### Local Usage (Standalone)
-Clone the skill and ensure `.env` credentials are configured if using `--issue` with Jira.
+Clone the skill; for `--issue` with Jira, connect the Atlassian MCP server (`--integration` setup detects it and shows how).
 
 ### First Use: Default Mode (With Human Review)
 
@@ -123,7 +123,7 @@ Clone the skill and ensure `.env` credentials are configured if using `--issue` 
 # Requirement pipeline (default mode, human review at the end)
 skill speckit-auto "Add two-factor authentication to login form"
 
-# Jira pipeline (requires JIRA_URL/JIRA_USERNAME/JIRA_API_TOKEN in the root .env)
+# Jira pipeline (project set up with tracker=jira; requires a connected Atlassian MCP server)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
 # GitHub issue pipeline (project set up with tracker=github; uses GitHub MCP or `gh`, no .env keys)
@@ -226,7 +226,6 @@ repo map.
 
 ## Sub-Skill Dependencies
 
-- `jira-to-speckit` — Jira fetch + compaction + ticket snapshot (`--issue` with `tracker: jira` only)
 - `speckit-code-review` — authoritative JSON pass/fail gate; the only way Stage 03 exits
 - `create-verification-skill` — generates/updates the project's `verify-<app>` skill; conditional
   on the `verification` opt-in persisted at `--integration` setup time; not needed if verification
@@ -248,7 +247,7 @@ other file loads at the exact moment its step runs:
 | `references/shared/host-adaptation.md` | a step needs an ask tool, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs (no stage file loads at all) |
 | `references/providers/<provider>-install.md` | provider validation failed — never on a healthy run |
-| `references/pipeline/jira-fallback.md` | `jira-to-speckit` unavailable on a Jira `--issue` run |
+| `references/pipeline/jira-intake.md` | `--issue` run with `tracker: jira` |
 | `references/pipeline/github-intake.md` | `--issue` run with `tracker: github` |
 
 Rules enforced by the skill: never load the unselected provider, never load a stage you are not
@@ -295,7 +294,7 @@ or prove compliance by a live host. Record manual results separately.
 |---------|-----|
 | "Which provider?" on every run | Run `--integration <provider>` once to persist |
 | GitHub intake fails | Ensure the GitHub MCP server is connected or `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
-| Jira intake fails | Ensure root `.env` has all three `JIRA_*` keys; test with `jira-to-speckit` directly |
+| Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site; re-run `--integration jira` setup to re-detect it |
 | Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
 | Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |
 | Event initialization/write error | Repair the reported cause and validate existing history before resume; never delete/truncate events to continue |
@@ -307,7 +306,7 @@ or prove compliance by a live host. Record manual results separately.
 
 ## Notes
 
-- Jira credentials live only in the gitignored root `.env`; never printed, never committed.
+- No Jira credentials are read or stored by this skill; Jira access goes through the host's MCP server.
 - Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
   (`<artifact_folder>/ticket.md`) is committed with the artifacts.
 - The Jira execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)

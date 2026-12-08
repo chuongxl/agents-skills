@@ -45,34 +45,29 @@ mid-run.
 
 | Skill | Requires |
 |-------|----------|
-| `speckit-auto` | `jira-to-speckit`, `speckit-code-review`, `create-verification-skill` (conditional — only needed if Stage 05 verification is opted into) |
+| `speckit-auto` | `speckit-code-review`, `create-verification-skill` (conditional — only needed if Stage 05 verification is opted into) |
 | `speckit-code-review` | — |
-| `jira-to-speckit` | — |
 | `jira-issue` | — |
 | `job-security-scan` | — |
 
-For `speckit-auto` you effectively want all four speckit-related skills installed
-together — `jira-to-speckit`, `speckit-code-review`, and `speckit-auto` unconditionally,
+For `speckit-auto` you effectively want the speckit-related skills installed
+together — `speckit-code-review` and `speckit-auto` unconditionally,
 plus `create-verification-skill` if you plan to opt into verification.
 
 ## Per-Skill Prerequisites
 
-### `jira-to-speckit`
+### `speckit-auto` (issue intake)
 
-Add Jira credentials to the `.env` file at your **project** root (never commit
-them):
-
-```dotenv
-JIRA_URL=https://your-org.atlassian.net
-JIRA_USERNAME=you@example.com
-JIRA_API_TOKEN=...
-```
+`--issue` reads Jira through a connected Atlassian MCP server
+(https://github.com/atlassian/atlassian-mcp-server) and GitHub issues through GitHub MCP or `gh`.
+`--integration` setup detects the Jira MCP server and shows how to connect it. No `.env`
+credentials are needed.
 
 ### `jira-issue`
 
 Uses a connected Jira/Atlassian MCP server
-(https://github.com/atlassian/atlassian-mcp-server) when available; otherwise the same `.env`
-credentials as `jira-to-speckit` above. Optionally add
+(https://github.com/atlassian/atlassian-mcp-server) when available; otherwise `.env`
+credentials (`JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN`). Optionally add
 `JIRA_DEFAULT_PROJECT` so a create request that doesn't name a project isn't
 asked for one.
 

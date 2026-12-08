@@ -3,8 +3,8 @@ name: speckit-auto
 description: |
   Runs an end-to-end spec-driven delivery pipeline from a requirement, Jira issue or GitHub issue using a
   pluggable provider: github-speckit (repo-installed GitHub Spec Kit agents) or superpowers
-  (obra/superpowers skills library). Handles provider setup and auto-install, issue intake (Jira via
-  jira-to-speckit, GitHub Issues read directly via GitHub MCP/gh), spec/design, implementation, a speckit-code-review remediation loop until
+  (obra/superpowers skills library). Handles provider setup and auto-install, issue intake (Jira via a
+  Jira/Atlassian MCP server, GitHub Issues via GitHub MCP/gh; no .env credentials), spec/design, implementation, a speckit-code-review remediation loop until
   pass, human review (default) or YOLO commit and push, optional Stage 05 verification, and a
   Stage 06 that completes the spec and opens a draft pull request behind its own approval gate
   (default mode) or authorized by --yolo. Use when a feature must go from requirement to
@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.11.0"
+  version: "0.12.0"
 ---
 
 # Speckit Auto
@@ -117,7 +117,7 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/shared/integration-setup.md` | `--integration` present (setup runs; no stage file loads) |
 | `references/providers/<provider>-install.md` | provider validation fails — never on a healthy run |
 | `references/providers/pins.md` | an install flow or `--integration` setup installs a provider — the only source of provider versions |
-| `references/pipeline/jira-fallback.md` | `--issue` run, `tracker` is `jira`, and `jira-to-speckit` is unavailable |
+| `references/pipeline/jira-intake.md` | `--issue` run and `tracker` is `jira` (or absent) |
 | `references/pipeline/github-intake.md` | `--issue` run and `tracker` is `github` |
 | `assets/execution-report-template.md` | `--issue` run, at execution-report init |
 
@@ -153,7 +153,6 @@ unrelated spec completed.
 
 | Sub-skill | Purpose | Invocation |
 |-----------|---------|------------|
-| `jira-to-speckit` | Jira fetch + compaction (steps 1–5 only) + ticket snapshot write; only when `tracker` is `jira` | `skill` tool, name `jira-to-speckit` |
 | `speckit-code-review` | Authoritative JSON pass/fail review gate | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
@@ -178,9 +177,9 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - Requirement text, or an issue link via `--issue <jira or github issue url>` (matching the project's `tracker`)
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
-- Jira credentials in the project root `.env` (gitignored) when using `--issue`:
-  `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` — consumed by `jira-to-speckit`; never printed.
-  Not needed for `tracker: github`, which uses GitHub MCP or an authenticated `gh`.
+- For `--issue`: a connected Jira/Atlassian MCP server (`tracker: jira`, detected and offered at
+  `--integration` setup) or GitHub MCP / an authenticated `gh` (`tracker: github`). No `.env`
+  credentials are read.
 
 ## Output Behavior
 

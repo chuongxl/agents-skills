@@ -7,7 +7,7 @@ update to an existing one — without ever writing to Jira on a guess. It classi
 interviews you one question at a time for whatever's missing, renders the exact draft it's about to
 send, and only writes after you explicitly confirm.
 
-Unlike `jira-to-speckit` (which *reads* a ticket to seed a Speckit spec), this skill's only output
+Unlike `speckit-auto`'s issue intake (which *reads* a ticket to seed a spec), this skill's only output
 is the Jira issue itself: no spec folders, no git operations, no pipeline hand-off. It stops the
 moment the issue is written and reports its key and URL.
 

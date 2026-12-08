@@ -1,7 +1,6 @@
 # Jira API Reference
 
-This reference supports the `jira-issue` skill. Uses Jira REST API v2 (same as `jira-to-speckit`,
-for compatibility with existing automation) and Basic auth from `.env`. It covers the `.env`
+This reference supports the `jira-issue` skill. Uses Jira REST API v2 and Basic auth from `.env`. It covers the `.env`
 fallback only: when a Jira/Atlassian MCP server is connected, the skill uses its tools instead
 (SKILL.md step 1).
 
