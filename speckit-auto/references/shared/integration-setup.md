@@ -15,13 +15,21 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    persisted below; any other
    value → report the valid values and stop, writing nothing.
 
-2. **Persist** `{"integration": "<value>", "verification": <bool>, "verification_yolo": <bool>,
+2. **Persist** `{"integration": "<value>", "tracker": "<jira|github>", "verification": <bool>, "verification_yolo": <bool>,
    "commit_ticket": <bool>, "coding_rules": <bool>, "updated_at": "<ISO-8601>", "set_by": "speckit-auto"}` to `<repo-root>/.speckit/integration.json` (`mkdir -p` first; root
    from `git rev-parse --show-toplevel`). This repo-local file is the **only** provider and
    verification-opt-in source — there is no global state. If the cwd is not inside a git repo,
    stop and tell the user to re-run from the target repository. Overwrite silently; report the
    previous value if one existed. Never ignore `--global`: if passed, reject it — global state is
    no longer supported.
+
+   `tracker` comes from a question asked right after the provider is normalized:
+   **"Which issue tracker does `--issue` use? (Jira / GitHub Issues)"** via the host ask tool.
+   Normalize `jira` → `jira`; `github`, `github-issues`, `gh` → `github`. No answer → keep the
+   existing value, else `jira` (backward compatible), and say so. Jira uses `jira-to-speckit` and
+   the root `.env` credentials; GitHub reads the issue directly via GitHub MCP or `gh`
+   ([../pipeline/github-intake.md](../pipeline/github-intake.md)) and needs no `.env` keys. A file
+   without `tracker` is read as `jira`.
 
    `<bool>` comes from a new question asked right after the provider is normalized, before
    persisting: **"Enable implementation verification for this project?"** (Yes/No), via the host

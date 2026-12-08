@@ -12,7 +12,7 @@ completion). The procedure is identical; only the commit message source differs:
 | Stage 06 verification artifacts | auto: `chore(verify-<app>): update verification for <artifact_id>` |
 | Stage 06 spec completion | auto: `chore(spec): mark <artifact_id> completed` |
 
-`artifact_id` is always defined: the Jira issue key in `--issue` runs, otherwise the artifact
+`artifact_id` is always defined: the issue key (Jira key, or `gh-<n>`) in `--issue` runs, otherwise the artifact
 folder's prefix-slug (e.g. `007-user-export`). Never emit a literal `<issue_id>` placeholder.
 For a PR fix use the PR number as the message scope; no artifact folder is required.
 

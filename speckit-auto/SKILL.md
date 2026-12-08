@@ -1,21 +1,21 @@
 ---
 name: speckit-auto
 description: |
-  Runs an end-to-end spec-driven delivery pipeline from a requirement or Jira issue using a
+  Runs an end-to-end spec-driven delivery pipeline from a requirement, Jira issue or GitHub issue using a
   pluggable provider: github-speckit (repo-installed GitHub Spec Kit agents) or superpowers
-  (obra/superpowers skills library). Handles provider setup and auto-install, Jira intake via
-  jira-to-speckit, spec/design, implementation, a speckit-code-review remediation loop until
+  (obra/superpowers skills library). Handles provider setup and auto-install, issue intake (Jira via
+  jira-to-speckit, GitHub Issues read directly via GitHub MCP/gh), spec/design, implementation, a speckit-code-review remediation loop until
   pass, human review (default) or YOLO commit and push, optional Stage 05 verification, and a
   Stage 06 that completes the spec and opens a draft pull request behind its own approval gate
   (default mode) or authorized by --yolo. Use when a feature must go from requirement to
   committed, PR-ready implementation in one run, or to push a fix to an existing open PR
   (--pr-fix).
-compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/ (/opt/data/skills/ in Docker). Requires git, bash, and Node.js >=22.13; network access for Jira intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes uses a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
+compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/ (/opt/data/skills/ in Docker). Requires git, bash, and Node.js >=22.13; network access for Jira/GitHub issue intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes uses a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
 license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.10.2"
+  version: "0.11.0"
 ---
 
 # Speckit Auto
@@ -39,7 +39,7 @@ needed for that gate. Failure handling (including YOLO and Stage 03) is in
    - `--integration <value>` → setup intent (setup ONLY, no pipeline)
    - `--coding-rules <true|false>` → optional setup-only override of the persisted `coding_rules`
      flag (re-enable an opted-out project); invalid outside `--integration` → report and stop
-   - `--issue <url>` → Jira pipeline intent
+   - `--issue <url>` → issue pipeline intent (Jira or GitHub issue URL, per the `tracker` in `.speckit/integration.json`; default `jira`)
    - `--pr-fix <absolute GitHub PR URL>` → existing-PR fix intent. Require a non-empty fix
      request as well; reject missing/invalid values and combinations with `--issue` or
      `--integration` before changing anything. Treat the PR URL as identity, not requirement text.
@@ -117,7 +117,8 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/shared/integration-setup.md` | `--integration` present (setup runs; no stage file loads) |
 | `references/providers/<provider>-install.md` | provider validation fails — never on a healthy run |
 | `references/providers/pins.md` | an install flow or `--integration` setup installs a provider — the only source of provider versions |
-| `references/pipeline/jira-fallback.md` | `--issue` run and `jira-to-speckit` is unavailable |
+| `references/pipeline/jira-fallback.md` | `--issue` run, `tracker` is `jira`, and `jira-to-speckit` is unavailable |
+| `references/pipeline/github-intake.md` | `--issue` run and `tracker` is `github` |
 | `assets/execution-report-template.md` | `--issue` run, at execution-report init |
 
 Once loaded, a reference file from the table above stays in context for the run — never re-read
@@ -152,7 +153,7 @@ unrelated spec completed.
 
 | Sub-skill | Purpose | Invocation |
 |-----------|---------|------------|
-| `jira-to-speckit` | Jira fetch + compaction (steps 1–5 only) + ticket snapshot write | `skill` tool, name `jira-to-speckit` |
+| `jira-to-speckit` | Jira fetch + compaction (steps 1–5 only) + ticket snapshot write; only when `tracker` is `jira` | `skill` tool, name `jira-to-speckit` |
 | `speckit-code-review` | Authoritative JSON pass/fail review gate | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
@@ -174,11 +175,12 @@ dependencies. No valid block → every one of those steps is skipped silently.
 
 ## Required Inputs
 
-- Requirement text, or a Jira issue link via `--issue <jira link>`
+- Requirement text, or an issue link via `--issue <jira or github issue url>` (matching the project's `tracker`)
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
 - Jira credentials in the project root `.env` (gitignored) when using `--issue`:
   `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` — consumed by `jira-to-speckit`; never printed.
+  Not needed for `tracker: github`, which uses GitHub MCP or an authenticated `gh`.
 
 ## Output Behavior
 

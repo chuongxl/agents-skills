@@ -113,6 +113,14 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `superpowers`: pipeline stage refs live under `references/pipeline/` and the provider adapter under `references/providers/superpowers.md`; output mentions `superpowers:*` skills.
 - Both: the chosen provider never changes mid-run; stage files load only the selected provider's adapter.
 
+## Issue tracker checks (`tracker` in `.speckit/integration.json`)
+
+- `tracker: github` + `--issue https://github.com/o/r/issues/42`: loads `references/pipeline/github-intake.md`, reads via GitHub MCP or `gh`, never invokes `jira-to-speckit` or reads `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `tracker: github` + a `/pull/<n>` URL: stops and points to `--pr-fix`.
+- `tracker: github` + a Jira URL (or `tracker: jira` + a GitHub URL): asks once; never infers the tracker from the URL.
+- `integration.json` without `tracker`: behaves as `jira`.
+- `--integration` setup asks the tracker question; no answer keeps the existing value, else `jira`.
+
 ## Minimum pass criteria
 
 - All setup, precedence, intake, stage-boundary, and failure-path cases return the expected output shape.
