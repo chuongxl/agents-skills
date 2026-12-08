@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.12.0-blue)
+![Version](https://img.shields.io/badge/version-0.12.1-blue)
 
-**Version**: 0.12.0
+**Version**: 0.12.1
 **Author**: Alex Nguyen
 
 ## Overview
@@ -308,5 +308,5 @@ or prove compliance by a live host. Record manual results separately.
 
 - Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
   (`<artifact_folder>/ticket.md`) is committed with the artifacts.
-- The Jira execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
+- The execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
   tracks stage progress and blockers — no token or cost estimates.
