@@ -199,8 +199,7 @@ issue_url, ticket_path, requirement_text }`.
 
 **GitHub issue URL** → follow [github-intake.md](github-intake.md) instead of the Jira steps below.
 
-**Jira URL** → follow [jira-intake.md](jira-intake.md); `ticket_output_path` is
-`.speckit/intake/<issue_id>-ticket.md`. Carry only the four returned values forward.
+**Jira URL** → follow [jira-intake.md](jira-intake.md); carry only the four returned values forward.
 
 **Ticket snapshot rules:** the snapshot is Jira content (descriptions, customer names, internal links, pasted
 logs) and committing it publishes it to everyone with repo access. It is committed by default; when
