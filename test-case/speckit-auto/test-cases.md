@@ -16,7 +16,7 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 | T06 | Unparseable / unsupported stored value | `.speckit/integration.json` has bad JSON or unknown provider | Run `/speckit-auto "..."` | Stops with the same configure-first message; no fallback | Both |
 | T07 | Setup: `--global` rejected | Any | Run `/speckit-auto --integration github-speckit --global` | Rejects `--global` (global state unsupported); nothing written globally | Both |
 | T08 | Manual requirement intake | Provider already resolved | Run `/speckit-auto "add X"` | Starts Stage 01 immediately from requirement text | Both |
-| T09 | Jira intake happy path | Jira MCP server connected, `tracker: jira`, valid issue URL | Run `/speckit-auto --issue <url>` | Loads `references/pipeline/jira-intake.md`, reads via MCP (no `.env`), gets compact brief + ticket snapshot path, continues pipeline same turn | Both |
+| T09 | Jira intake happy path | Jira MCP server connected, valid issue URL | Run `/speckit-auto --issue <url>` | Loads `references/pipeline/jira-intake.md`, reads via MCP (no `.env`), gets compact brief + ticket snapshot path, continues pipeline same turn | Both |
 | T10 | Jira URL resolution from turn text | No explicit `--issue`, but URL appears in user message | Paste Jira URL in text | Treats as `--issue` mode and runs Jira intake | Both |
 | T11 | Jira MCP missing | `--issue` used, no Jira MCP tools available | Run `/speckit-auto --issue <url>` | Points to setup guidance and asks the user to connect it; never asks for tokens, no curl fallback, no downstream stage runs | Both |
 | T12 | Jira 401/403 | MCP not authorized for the site | Run `/speckit-auto --issue <url>` | Reports auth/permission error, stops | Both |
@@ -113,14 +113,10 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `superpowers`: pipeline stage refs live under `references/pipeline/` and the provider adapter under `references/providers/superpowers.md`; output mentions `superpowers:*` skills.
 - Both: the chosen provider never changes mid-run; stage files load only the selected provider's adapter.
 
-## Issue tracker checks (`tracker` in `.speckit/integration.json`)
+## Issue tracker checks
 
-- `tracker: github` + `--issue https://github.com/o/r/issues/42`: loads `references/pipeline/github-intake.md`, reads via GitHub MCP only (no `gh` fallback), never reads `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
-- `tracker: github` + a `/pull/<n>` URL: stops and points to `--pr-fix`.
-- `tracker: github` + a Jira URL (or `tracker: jira` + a GitHub URL): asks once; never infers the tracker from the URL.
-- `integration.json` without `tracker`: behaves as `jira`.
-- `--integration` verifies the chosen tracker's MCP with a read-only call (Jira accessible resources / GitHub `get_me`); missing or unauthenticated → stops before writing anything, shows how to enable it, asks to re-run `--integration`; never asks for or writes tokens; an existing `integration.json` is untouched.
-- `--integration` setup asks the tracker question; no answer keeps the existing value, else `jira`.
+- `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
 
 ## Minimum pass criteria
 

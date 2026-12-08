@@ -15,44 +15,13 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    persisted below; any other
    value → report the valid values and stop, writing nothing.
 
-2. **Persist** `{"integration": "<value>", "tracker": "<jira|github>", "verification": <bool>, "verification_yolo": <bool>,
+2. **Persist** `{"integration": "<value>", "verification": <bool>, "verification_yolo": <bool>,
    "commit_ticket": <bool>, "coding_rules": <bool>, "updated_at": "<ISO-8601>", "set_by": "speckit-auto"}` to `<repo-root>/.speckit/integration.json` (`mkdir -p` first; root
    from `git rev-parse --show-toplevel`). This repo-local file is the **only** provider and
    verification-opt-in source — there is no global state. If the cwd is not inside a git repo,
    stop and tell the user to re-run from the target repository. Overwrite silently; report the
    previous value if one existed. Never ignore `--global`: if passed, reject it — global state is
    no longer supported.
-
-   `tracker` comes from a question asked right after the provider is normalized:
-   **"Which issue tracker does `--issue` use? (Jira / GitHub Issues)"** via the host ask tool.
-   Normalize `jira` → `jira`; `github`, `github-issues`, `gh` → `github`. No answer → keep the
-   existing value, else `jira` (backward compatible), and say so. Jira reads the issue through a
-   connected Jira/Atlassian MCP server ([../pipeline/jira-intake.md](../pipeline/jira-intake.md);
-   no `.env` credentials, see 2b); GitHub reads the issue through GitHub MCP
-   ([../pipeline/github-intake.md](../pipeline/github-intake.md)). Both need no `.env` keys, and setup verifies the
-   chosen tracker's MCP connection (2b). A file
-   without `tracker` is read as `jira`.
-
-2b. **Verify the tracker's MCP connection now** (after the tracker is chosen, before anything is
-   persisted or installed). Use the host's tool discovery, then make one lightweight read-only
-   call; tool presence alone is not a connection:
-   - `jira`: a Jira/Atlassian MCP server (tools such as `getAccessibleAtlassianResources`,
-     `getJiraIssue`; match by capability, not exact name) — call the accessible-resources tool and
-     require at least one site.
-   - `github`: the GitHub MCP server — call a read-only identity/repo tool (for example `get_me`).
-
-   Pass → say so and continue. Fail (no such tools, unauthenticated, or an error) → **stop setup**:
-   write nothing (no `integration.json` change, no provider install, no `AGENTS.md` block), tell
-   the user which tracker's MCP is missing or not connected, show how to enable it, and ask them to
-   fix the MCP config and **re-run `/speckit-auto --integration <provider>`**. Then END TURN.
-   - Jira: official Atlassian remote MCP server (`https://github.com/atlassian/atlassian-mcp-server`;
-     endpoint `https://mcp.atlassian.com/v1/mcp`, authorized by a browser OAuth flow on first use),
-     for example `claude mcp add --transport http atlassian https://mcp.atlassian.com/v1/mcp`, or
-     the equivalent entry in the host's MCP config (user-level or per-project, host-dependent).
-   - GitHub: the host's GitHub MCP server (built in on Copilot CLI; elsewhere
-     `https://github.com/github/github-mcp-server`).
-   Never ask for, write or print API tokens or passwords, and do not edit MCP config files
-   yourself. An existing `integration.json` is left untouched on failure.
 
    `<bool>` comes from a new question asked right after the provider is normalized, before
    persisting: **"Enable implementation verification for this project?"** (Yes/No), via the host

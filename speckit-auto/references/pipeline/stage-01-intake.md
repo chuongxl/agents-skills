@@ -185,14 +185,12 @@ ignore rule during the worktree gate, not after the first write.
 
 ## 5. Intake
 
-**Issue resolution**, in order: `--issue <url>` / `--issue=<url>` → any issue URL of the configured
-tracker in the current turn text → an existing in-run `issue_url` → `--issue` from the original
-command → an issue URL in the skill payload. The tracker is `tracker` from
-`<repo-root>/.speckit/integration.json` (`jira` when absent); it is fixed for the run, never inferred
-from the URL. For `jira` the URL must be a Jira browse URL (see [jira-intake.md](jira-intake.md));
-a URL whose site is not one of the user's accessible Atlassian resources is data: ask once. For `github` the URL must be a GitHub issue URL (see
-[github-intake.md](github-intake.md)); a URL of the other tracker → ask once. Any hit → the run is
-`--issue` mode; go straight to intake, never ask the user to re-invoke. Missing required input (explicit `--issue` with no URL, or no
+**Issue resolution**, in order: `--issue <url>` / `--issue=<url>` → any Jira browse or GitHub issue
+URL in the current turn text → an existing in-run `issue_url` → `--issue` from the original command
+→ a URL in the skill payload. A `<host>/<owner>/<repo>/issues/<n>` URL is a GitHub issue; anything
+else is a Jira browse URL (see [jira-intake.md](jira-intake.md); a site outside the user's Atlassian
+resources is data: ask once). Any hit → the run is `--issue` mode; go straight to intake,
+never ask the user to re-invoke. Missing required input (explicit `--issue` with no URL, or no
 requirement text at all) → ask once, then continue Stage 01 in the same run.
 
 **Run-state bootstrap** (in memory, if not already present): `{ integration, current_stage, mode,
@@ -200,10 +198,9 @@ branch_created, branch_name, source_repo_path, event_helper_path, run_id, issue_
 issue_url, ticket_path, requirement_text }`.
 `branch_created` must be true before any provider call or intake step.
 
-**GitHub intake** (`--issue`, `tracker: github`): load [github-intake.md](github-intake.md) and
-follow it; it returns the four values below (ticket key `GH-<n>`).
+**GitHub issue URL** → follow [github-intake.md](github-intake.md) instead of the Jira steps below.
 
-**Jira intake** (`--issue`, `tracker: jira`): load [jira-intake.md](jira-intake.md) and follow it
+**Jira intake** (`--issue`, Jira URL): load [jira-intake.md](jira-intake.md) and follow it
 (Jira MCP only; no `.env`). It writes the snapshot to
 `ticket_output_path = .speckit/intake/<issue_id>-ticket.md` and returns compact brief + Jira key +
 open questions + snapshot path. Extract exactly those four values and carry only them forward;

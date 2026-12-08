@@ -27,7 +27,7 @@ The pipeline:
 1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
    framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
    if missing), project context from
-   `docs/guidelines/architecture.md`, issue intake when `--issue` is used (Jira MCP server for Jira, GitHub MCP for GitHub Issues).
+   `docs/guidelines/architecture.md`, issue intake when `--issue` is used.
 2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
    interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
    spec/plan commit before implementation starts.
@@ -123,10 +123,10 @@ Clone the skill; for `--issue` with Jira, connect the Atlassian MCP server (`--i
 # Requirement pipeline (default mode, human review at the end)
 skill speckit-auto "Add two-factor authentication to login form"
 
-# Jira pipeline (project set up with tracker=jira; requires a connected Atlassian MCP server)
+# Jira pipeline (requires a connected Atlassian MCP server)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
-# GitHub issue pipeline (project set up with tracker=github; uses GitHub MCP, no .env keys)
+# GitHub issue pipeline (uses `gh`, no .env keys)
 skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
 
 # Fully automated: no human checkpoints
@@ -179,7 +179,7 @@ repaired by this setup command, per provider.
 Provider installs are **pinned to verified commits** in
 [references/providers/pins.md](references/providers/pins.md) (spec-kit v1.4.0, superpowers v7.0.2 as of
 2026-11-16); bumping them is a reviewed change, never a run-time lookup. Other keys in
-`.speckit/integration.json`: `tracker` (`jira` default, or `github`: which issue tracker `--issue` reads, asked at `--integration` setup), `verification_yolo` (default `false`: `--yolo` skips Stage 05 unless you allow the
+`.speckit/integration.json`: `verification_yolo` (default `false`: `--yolo` skips Stage 05 unless you allow the
 app to be launched unattended) and `commit_ticket` (default `true`: set `false` to keep the Jira snapshot
 `ticket.md` out of commits). Commits stage explicit paths and stop on credential-like files; under `--yolo`
 a diff touching CI/release config the spec does not name stops the run before the push.
@@ -247,8 +247,8 @@ other file loads at the exact moment its step runs:
 | `references/shared/host-adaptation.md` | a step needs an ask tool, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs (no stage file loads at all) |
 | `references/providers/<provider>-install.md` | provider validation failed — never on a healthy run |
-| `references/pipeline/jira-intake.md` | `--issue` run with `tracker: jira` |
-| `references/pipeline/github-intake.md` | `--issue` run with `tracker: github` |
+| `references/pipeline/jira-intake.md` | `--issue` run with a Jira URL |
+| `references/pipeline/github-intake.md` | `--issue` run with a GitHub issue URL |
 
 Rules enforced by the skill: never load the unselected provider, never load a stage you are not
 in, never re-read a file already in context, and drop stage-local context (interviews, failed
@@ -293,8 +293,8 @@ or prove compliance by a live host. Record manual results separately.
 | Symptom | Fix |
 |---------|-----|
 | "Which provider?" on every run | Run `--integration <provider>` once to persist |
-| GitHub intake fails | Ensure the GitHub MCP server is connected (re-run `--integration` to verify), and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
-| Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site; re-run `--integration jira` setup to re-detect it |
+| GitHub intake fails | Ensure `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
+| Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site |
 | Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
 | Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |
 | Event initialization/write error | Repair the reported cause and validate existing history before resume; never delete/truncate events to continue |
