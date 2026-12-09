@@ -144,7 +144,8 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 3b. **Issue-tracker MCP (project config)** — `--issue` reads issues only through an MCP server
    ([../pipeline/jira-intake.md](../pipeline/jira-intake.md), [../pipeline/github-intake.md](../pipeline/github-intake.md)).
    Ask via the host ask tool: **"Will this project read issues from Jira or GitHub?"** (Jira issue /
-   GitHub issue / neither). Neither, or no answer → skip and say so. Setup only makes sure the project
+   GitHub issue / neither). Neither, or no answer → skip and say so. GitHub → also ask whether the issues are
+   on github.com (default) or GitHub Enterprise; Enterprise → ask for its MCP server URL and use it as `<url>`. Setup only makes sure the project
    MCP config has the entry; it never authenticates, handles tokens or tests the connection.
 
    | Choice | Server name | `<url>` |
@@ -158,8 +159,10 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    | OpenCode | `<repo-root>/opencode.json` (or the existing `opencode.jsonc`) | `mcp.servers.<name>` = `{"type": "remote", "url": "<url>"}` |
    | Hermes Agent | none | write nothing; tell the user to add the server in Hermes' own MCP settings |
 
-   1. Read the host's file (Copilot also reads `.github/mcp.json`). A server whose name or URL matches the
-      choice (`atlassian`/`jira`, or `github`) → it already exists: keep it, write nothing, report its name.
+   1. GitHub on GitHub Copilot with github.com → Copilot has a built-in GitHub MCP server: write nothing and
+      say so. Otherwise read the host's file (Copilot also reads `.github/mcp.json`). A server whose URL host
+      equals the host of `<url>` → it already exists: keep it, write nothing, report its name. Names are not
+      matched.
    2. Otherwise ask once before writing, showing the file and the entry. Declined, no answer, or a write the
       host blocks → write nothing and show the entry.
    3. Add only that entry; keep every other server and setting. An existing `opencode.json` that puts
