@@ -125,6 +125,7 @@ install_binary() {
 
 need_linux_arch() { [[ -n "$ARCH_GO" ]] || { fail "$1" "unsupported CPU $(uname -m)"; return 1; }; }
 
+# Homebrew publishes no checksum we can pin: the formula is trusted as-is (unlike the checksummed downloads above).
 # brew_install <tool> <formula> <pinned-version>
 brew_install() { if brew install "$2" >/dev/null 2>&1; then verify_version "$1" "$3"; else fail "$1" "brew install $2"; fi; }
 

@@ -9,6 +9,8 @@ never resolve "the newest tag" themselves: a tag can be moved, a commit cannot. 
 | superpowers (`obra/superpowers`) | `v7.0.2` | `22f0b463e7a5e579904dd6211a520321035526f7` | 2026-11-16, latest non-prerelease, published 2026-11-03 |
 
 - Spec Kit installs by commit: `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@0019fa14d12f45edabc2cc3176c9168a68bd0f97`, then `specify version` must report `1.4.0`.
+- Prefer the pinned, commit-verified clone below on every host where it is possible; use a
+  marketplace install only where no clone path exists.
 - Superpowers via a Copilot or Claude Code plugin marketplace cannot be pinned (the marketplace decides the
   version); tell the user that at the install ask. The OpenCode and Hermes clone path verifies the commit.
 

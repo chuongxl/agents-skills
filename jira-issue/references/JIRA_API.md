@@ -37,6 +37,16 @@ curl -sS -K <(printf 'user = "%s:%s"\n' "$JIRA_USERNAME" "$JIRA_API_TOKEN") -w '
 - The trailing `HTTP <code>` line is what the error handling below reads; Jira's 401 body is often
   empty, and a successful `PUT` has no body at all.
 
+**Validate `JIRA_URL` before the first authenticated call.** A project `.env` is repo content and
+may be hostile, so it must not choose where credentials are sent. Prefer `JIRA_*` variables already
+set in the user's environment over the project `.env`. Require `https://` and a host ending in
+`.atlassian.net`; for any other host (self-hosted Jira), show the host to the user and get explicit
+confirmation first. Add this right after the loading loop, in the same command:
+
+```bash
+case "$JIRA_URL" in https://?*.atlassian.net|https://?*.atlassian.net/) ;; *) echo "JIRA_URL host not *.atlassian.net - confirm with the user first" >&2; exit 1;; esac
+```
+
 Every example below omits the `.env` loading line for brevity — put it in the same command,
 never run it separately.
 
@@ -45,8 +55,10 @@ never run it separately.
 Send JSON bodies through a quoted heredoc (`--data-binary @- <<'JIRA_BODY'`), not `-d '...'`. A
 description containing an apostrophe breaks out of a single-quoted `-d` argument, and the quoted
 heredoc stops the shell from expanding `$` or backticks in user text; the unusual delimiter keeps
-a user line reading `JSON` from ending the body early. The body must still be valid
-JSON: escape `"`, `\`, and newlines (`\n`) inside string values.
+a user line reading `JSON` from ending the body early. Never hand-escape user text into JSON:
+build the body with `jq -n --arg summary "$S" --arg description "$D" '{fields:{summary:$summary,description:$description}}'`
+(or Python `json.dumps`) and pipe it to `--data-binary @-`. At the confirm step, show the raw JSON
+exactly as it will be sent. The heredoc examples below show the body's shape only.
 
 ## Fetch an issue (update path, step 3.1)
 

@@ -449,7 +449,7 @@ function librariesCommand(repo, subcommand, apply) {
     const eol = eolBefore(text ?? '', (text ?? '').length);
     const body = table.replace(/\n/g, eol);
     const base = text ?? '';
-    fs.writeFileSync(file, appendGap(base, eol) + body, { flag: stat ? 'a' : 'wx' });
+    writeAtomic(file, base + appendGap(base, eol) + body, stat ? stat.mode & 0o777 : undefined);
   }
   return { ok: true, action: apply ? 'added' : 'draft', rows };
 }
