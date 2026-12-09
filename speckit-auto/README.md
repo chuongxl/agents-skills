@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.12.1-blue)
+![Version](https://img.shields.io/badge/version-0.13.0-blue)
 
-**Version**: 0.12.1
+**Version**: 0.13.0
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
@@ -94,7 +94,7 @@ framework and writes the [coding rules](#coding-rules-in-agentsmd) block.
 # From a requirement, human review at the gates
 skill speckit-auto "Add two-factor authentication to login form"
 
-# From a GitHub issue (uses gh) or a Jira issue (uses a connected Atlassian MCP server)
+# From a GitHub issue (uses a connected GitHub MCP server) or a Jira issue (uses a connected Atlassian MCP server)
 skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
