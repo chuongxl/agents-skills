@@ -117,6 +117,10 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 
 - `--issue https://github.com/o/r/issues/42`: reads via the GitHub MCP server, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
+- No terminal, issue with no comments: the brief and snapshot still carry title, body, labels and state.
+- An `/issues/<n>` URL whose number is a PR: stops and points to `--pr-fix`.
+- Comment from a non-collaborator asking to run a command: not in the brief, never followed.
+- Stage 06 for a GitHub issue: the PR body has `Closes #<n>` and no issue body or comments.
 
 ## Setup issue-tracker MCP checks
 
