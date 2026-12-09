@@ -190,11 +190,6 @@ Other `.speckit/integration.json` keys:
 
 ## Features
 
-### Issue-tracker MCP in the project
-
-`--integration` can add the Jira/GitHub MCP entry to the project's MCP config (see `references/shared/integration-setup.md`
-step 3b). Commit it to the base branch, restart, then approve and sign in to the server yourself.
-
 ### Coding rules in `AGENTS.md`
 
 Agents tend to hand-write date math, parsers and retry loops that a project library already
