@@ -12,7 +12,7 @@ def sh(cwd, *a, ok=True, inp=None):
     if ok and r.returncode: raise RuntimeError(f"{a}: {r.stderr or r.stdout}")
     return r
 def git(cwd, *a, ok=True):
-    return sh(cwd, "git", "-c", "user.name=sim", "-c", "user.email=s@s", *a, ok=ok)
+    return sh(cwd, "git", "-c", "safe.bareRepository=all", "-c", "user.name=sim", "-c", "user.email=s@s", *a, ok=ok)
 def out(cwd, *a): return git(cwd, *a).stdout.strip()
 
 class Stop(Exception):
