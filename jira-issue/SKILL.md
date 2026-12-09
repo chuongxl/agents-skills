@@ -1,6 +1,6 @@
 ---
 name: jira-issue
-description: Use when the user wants a Jira issue created or an existing one updated from a natural-language request — e.g. `/jira-issue create a ticket for...`, "update PAYR-31 to add...", "file a bug in Jira for...", "log this as a Jira story". Not for reading/summarizing a ticket only (see jira-to-speckit) or for any non-Jira task tracker.
+description: Use when the user wants a Jira issue created or an existing one updated from a natural-language request — e.g. `/jira-issue create a ticket for...`, "update PAYR-31 to add...", "file a bug in Jira for...", "log this as a Jira story". Not for reading/summarizing a ticket only or for any non-Jira task tracker.
 compatibility: Requires network access and either a connected Jira/Atlassian MCP server (preferred) or Jira REST API access with `.env` entries for `JIRA_URL`, `JIRA_USERNAME`, and `JIRA_API_TOKEN`. Optional `JIRA_DEFAULT_PROJECT`.
 license: MIT
 allowed-tools: bash view
