@@ -274,12 +274,10 @@ run_semgrep() {
 
   # Registry rulesets (p/...) are downloaded on every run and are not pinned. JOB_SECURITY_SCAN_SEMGREP_RULES=<dir>
   # replaces them with a reviewed, vendored rules directory (no registry fetch).
-  local config_args=() rules_dir="${JOB_SECURITY_SCAN_SEMGREP_RULES:-}"
-  # A vendored rules directory shipped with the skill is the default when present.
-  [[ -z "$rules_dir" && -d "$SKILL_DIR/assets/semgrep-rules" ]] && rules_dir="$SKILL_DIR/assets/semgrep-rules"
-  if [[ -n "$rules_dir" ]]; then
-    [[ -d "$rules_dir" ]] || { _fail semgrep "$repo" "JOB_SECURITY_SCAN_SEMGREP_RULES is not a directory"; return; }
-    config_args=(--config "$rules_dir" --disable-version-check)
+  local config_args=()
+  if [[ -n "${JOB_SECURITY_SCAN_SEMGREP_RULES:-}" ]]; then
+    [[ -d "$JOB_SECURITY_SCAN_SEMGREP_RULES" ]] || { _fail semgrep "$repo" "JOB_SECURITY_SCAN_SEMGREP_RULES is not a directory"; return; }
+    config_args=(--config "$JOB_SECURITY_SCAN_SEMGREP_RULES" --disable-version-check)
   else
     _log semgrep "$repo" "WARNING: unpinned registry rulesets (set JOB_SECURITY_SCAN_SEMGREP_RULES to a vendored rules dir)"
     for r in "${rulesets[@]}"; do
@@ -498,11 +496,8 @@ run_trufflehog() {
     --json --no-update ${verify_args[@]+"${verify_args[@]}"} \
     2>/dev/null | grep -v "^$" > "$out.raw" || true
   # TruffleHog has no redact flag: drop the secret values; the unsanitized file is never kept as $out.
-  if python3 -I "$SKILL_DIR/scripts/lib/sanitize.py" trufflehog "$out.raw" >/dev/null 2>&1; then
-    mv -f "$out.raw" "$out"
-  else
-    rm -f "$out.raw"; : > "$out"
-  fi
+  python3 -I "$SKILL_DIR/scripts/lib/sanitize.py" trufflehog "$out.raw" >/dev/null 2>&1 \
+    && mv -f "$out.raw" "$out" || { rm -f "$out.raw"; : > "$out"; }
 
   local count verified
   # Use wc for total line count and tolerate grep's non-zero exit on zero matches.
