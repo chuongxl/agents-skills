@@ -279,7 +279,6 @@ run_semgrep() {
     [[ -d "$JOB_SECURITY_SCAN_SEMGREP_RULES" ]] || { _fail semgrep "$repo" "JOB_SECURITY_SCAN_SEMGREP_RULES is not a directory"; return; }
     config_args=(--config "$JOB_SECURITY_SCAN_SEMGREP_RULES" --disable-version-check)
   else
-    _log semgrep "$repo" "WARNING: unpinned registry rulesets (set JOB_SECURITY_SCAN_SEMGREP_RULES to a vendored rules dir)"
     for r in "${rulesets[@]}"; do
       config_args+=(--config "$r")
     done

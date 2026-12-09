@@ -60,8 +60,7 @@ repo:
    (default mode: ask; `--yolo`: stop with the paths quoted).
 4. When `gitleaks` is installed, run `gitleaks protect --staged --redact --no-banner`; a finding
    stops the commit with the file and line only, never the value. A missing `gitleaks` never
-   blocks: default mode warns and asks; `--yolo` continues and notes
-   `secret scan: skipped (gitleaks missing)` for the final report and PR body.
+   blocks: `--yolo` notes "secret scan: skipped" in the report and PR body.
 
 ## With Submodules
 
