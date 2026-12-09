@@ -213,4 +213,4 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 5. Report: resolved provider, verification opt-in result (enabled/disabled, and the generated
    skill's commit hash if enabled), the coding-rules result (helper `action`, `claude_md` when
    requested, commit hash or the reason nothing was committed), the issue-tracker MCP result (skipped, existing
-   server, entry added or changed, or entry shown only; browser sign-in or own account), and file path written. **END TURN.**
+   server, entry added or changed, or entry shown only), and file path written. **END TURN.**
