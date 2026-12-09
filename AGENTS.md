@@ -15,7 +15,7 @@ CI (`.github/workflows/validate-skills.yml`) runs both, plus `bash -n` on `*.sh`
 
 - `speckit-auto` — orchestrator; depends on `speckit-code-review` +
   `create-verification-skill` being installed
-- `speckit-code-review`, `jira-issue`, `job-security-scan`
+- `speckit-code-review`, `job-security-scan`
 - `how`, `create-verification-skill` — standalone; `create-verification-skill` is also a
   `speckit-auto` install dependency (Stage 05, conditional on the `--integration` verification
   opt-in)
@@ -35,7 +35,7 @@ Every relative markdown link in `SKILL.md`, `README.md`, and `references/**` mus
 
 ## Gotchas
 
-- `speckit-auto` reads Jira issues only through a connected Atlassian MCP server and GitHub issues through `gh`; the tracker is inferred from the `--issue` URL. It never reads Jira credentials from `.env`. `jira-issue` keeps its own `.env` fallback (`JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN`) — never print them.
+- `speckit-auto` reads Jira issues only through a connected Atlassian MCP server and GitHub issues through `gh`; the tracker is inferred from the `--issue` URL. It never reads Jira credentials from `.env`.
 - `speckit-code-review` is invoked as a **skill** (its strict JSON verdict must come back in-band), never as a background task agent.
 - `speckit-auto` resolves its provider only from repo-local `.speckit/integration.json` (no global state, no first-run prompt; missing file → stop and direct the user to `/speckit-auto --integration <provider>`). Provider is fixed for the whole run — never infer it from repo contents. The same file's `verification` field (added at `--integration` setup time) gates Stage 05; absent or `false` → Stage 05 is skipped, never assumed enabled.
 - `speckit-auto --integration` also writes a managed coding-rules block into the **target project's** root `AGENTS.md` (template `speckit-auto/assets/coding-rules.md`, writer `speckit-auto/scripts/agents-rules.mjs`, opt-out `"coding_rules": false`). The marker line `speckit-auto:coding-rules:start vN` is a contract shared with `speckit-code-review`; consumers must use `agents-rules.mjs check` and activate only on a valid, supported block — never on a bare marker. Change the marker in both skills or neither, and bump the `vN` in the template whenever its rules change.
