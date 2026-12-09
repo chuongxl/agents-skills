@@ -85,8 +85,8 @@ only — it is not an authorization to publish.
    - **Why**: the requirement summary, and in `--issue` mode only the ticket key, the ticket link and
      the one-line title. For a GitHub issue add a `Closes #<n>` line (`Closes <owner>/<repo>#<n>` when
      the PR is in another repository). Never paste the ticket description, comments, attachments or
-     customer data into the body: the full snapshot is `ticket.md` in the branch (when it is committed), and the PR must not
-     republish it somewhere with a wider audience.
+     customer data into the body: the full snapshot is `ticket.md` in the branch (when it is
+     committed), and the PR must not republish it somewhere with a wider audience.
    - **What changed**: a short summary from the spec, and the spec path.
    - **Quality evidence**: `speckit-code-review` status; the Stage 03 `checks` list (name and
      result, `pre-existing` and `skipped` ones marked); the verification outcome with the Stage 05
