@@ -115,7 +115,7 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 
 ## Issue tracker checks
 
-- `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `--issue https://github.com/o/r/issues/42`: reads via the GitHub MCP server, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
 
 ## Setup issue-tracker MCP checks
