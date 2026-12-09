@@ -308,5 +308,5 @@ or prove compliance by a live host. Record manual results separately.
 
 - Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
   (`<artifact_folder>/ticket.md`) is committed with the artifacts.
-- The Jira execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
+- The execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
   tracks stage progress and blockers — no token or cost estimates.

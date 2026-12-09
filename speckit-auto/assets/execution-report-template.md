@@ -1,9 +1,9 @@
-# Jira to Speckit Execution Report
+# Speckit Auto Execution Report
 
 ## Metadata
 
-- Jira Issue Key: {{JIRA_ISSUE_KEY}}
-- Jira Title: {{JIRA_TITLE}}
+- Issue Key: {{ISSUE_KEY}}
+- Issue Title: {{ISSUE_TITLE}}
 - Feature Name: {{FEATURE_NAME}}
 - Repository: {{GITHUB_OWNER}}/{{GITHUB_REPO}}
 - Started At: {{START_TIME}}
@@ -15,7 +15,7 @@
 
 | Stage | Status | Progress | Blocker / Issue |
 |-------|--------|----------|-----------------|
-| Stage 01 — Jira Intake | {{S1_STATUS}} | {{S1_PROGRESS}} | {{S1_ISSUE}} |
+| Stage 01 — Issue Intake | {{S1_STATUS}} | {{S1_PROGRESS}} | {{S1_ISSUE}} |
 | Stage 02 — Spec / Design | {{S2_STATUS}} | {{S2_PROGRESS}} | {{S2_ISSUE}} |
 | Stage 03 — Implement + Review Loop | {{S3_STATUS}} | {{S3_PROGRESS}} | {{S3_ISSUE}} |
 | Stage 04 — Review / Implementation Commit | {{S4_STATUS}} | {{S4_PROGRESS}} | {{S4_ISSUE}} |
