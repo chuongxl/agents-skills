@@ -138,8 +138,7 @@ one, also drop its `loaded_guidelines` cache entry so a later stage knows to re-
   Stage 05 confirmation, and the Stage 06 `pr-publish` gate are skipped, with an auto-generated
   commit message and a verification result auto-assessed against the spec (a mismatch loops back
   to Stage 03 instead of continuing). YOLO authorizes opening a draft pull
-  request on its own. YOLO stops (never skips) the commit when `gitleaks` is missing, and never
-  auto-resolves rebase conflicts: it aborts the rebase and reports them.
+  request on its own. YOLO's extra commit safeguards are in `references/shared/commit.md`.
 
 Stages 04 and 06 run in both modes — Stage 06 (commit verification artifacts, mark spec completed,
 push, offer the PR) is never skipped by mode — unless an earlier stage hard-fails and stops the

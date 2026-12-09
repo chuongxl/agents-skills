@@ -83,9 +83,8 @@ identified in "With Submodules" above:
 1. For each such submodule, `cd` into it and run steps 2-4 below inside it before doing the same
    for the parent repo.
 2. `git pull --rebase origin <branch>` — if the remote branch does not exist yet, continue to push
-   (new branch path). On conflicts in default mode: resolve, `git add <files>`, `git rebase --continue`, repeat; if
-   unresolvable, stop and report. In `--yolo`, never auto-resolve: `git rebase --abort`, then stop
-   and report the conflicting paths.
+   (new branch path). On conflicts: resolve, `git add <files>`, `git rebase --continue`, repeat; if
+   unresolvable, stop and report. In `--yolo`, never auto-resolve: `git rebase --abort` and stop.
 3. Push: first push `git push -u origin <branch>`; subsequent `git push origin <branch>`.
 4. Push failure → stop and report the exact error.
 
