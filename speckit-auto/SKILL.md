@@ -177,7 +177,7 @@ dependencies. No valid block → every one of those steps is skipped silently.
 - Requirement text, or an issue link via `--issue <jira or github issue url>`
 - For an existing PR: `--pr-fix <absolute GitHub PR URL>` and a fix request; GitHub CLI access
   and permission to update the PR's actual head repository are required.
-- For an `--issue` URL: a connected Jira/Atlassian or GitHub MCP server. No `.env` credentials are read. `--integration` setup can add the entry to the project's MCP config.
+- For an `--issue` URL: a connected Jira/Atlassian or GitHub MCP server. No `.env` credentials are read.
 
 ## Output Behavior
 

@@ -192,11 +192,8 @@ Other `.speckit/integration.json` keys:
 
 ### Issue-tracker MCP in the project
 
-`--issue` runs read Jira or GitHub issues only through an MCP server. Setup asks whether the project uses
-Jira or GitHub issues and, if the project MCP config has no matching server, offers to add one to
-`.mcp.json` (Claude Code, Copilot) or `opencode.json` (OpenCode); Hermes Agent is configured in its own
-settings. An existing server is kept. Setup does not authenticate or test the connection, and the file is
-left uncommitted: commit it to the base branch, restart, approve and sign in to the server yourself.
+`--integration` can add the Jira/GitHub MCP entry to the project's MCP config (see `references/shared/integration-setup.md`
+step 3b). Commit it to the base branch, restart, then approve and sign in to the server yourself.
 
 ### Coding rules in `AGENTS.md`
 

@@ -145,13 +145,12 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    ([../pipeline/jira-intake.md](../pipeline/jira-intake.md), [../pipeline/github-intake.md](../pipeline/github-intake.md)).
    Ask via the host ask tool: **"Will this project read issues from Jira or GitHub?"** (Jira issue /
    GitHub issue / neither). Neither, or no answer → skip and say so. GitHub → also ask whether the issues are
-   on github.com (default) or GitHub Enterprise; Enterprise → ask for its MCP server URL and use it as `<url>`. Setup only makes sure the project
-   MCP config has the entry; it never authenticates, handles tokens or tests the connection.
+   on github.com (default) or GitHub Enterprise; Enterprise → ask for its MCP server URL and use it as `<url>`.
 
-   | Choice | Server name | `<url>` |
-   |--------|-------------|---------|
-   | Jira issue | `atlassian` | `https://mcp.atlassian.com/v2/mcp` |
-   | GitHub issue | `github` | `https://api.githubcopilot.com/mcp/` |
+   | Choice | `<name>` = `<url>` |
+   |--------|--------------------|
+   | Jira issue | `atlassian` = `https://mcp.atlassian.com/v2/mcp` |
+   | GitHub issue | `github` = `https://api.githubcopilot.com/mcp/` |
 
    | Host | Project file | Entry |
    |------|--------------|-------|
@@ -161,14 +160,12 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
    1. GitHub on GitHub Copilot with github.com → Copilot has a built-in GitHub MCP server: write nothing and
       say so. Otherwise read the host's file (Copilot also reads `.github/mcp.json`). A server whose URL host
-      equals the host of `<url>` → it already exists: keep it, write nothing, report its name. Names are not
-      matched.
-   2. Otherwise ask once before writing, showing the file and the entry. Declined, no answer, or a write the
-      host blocks → write nothing and show the entry.
-   3. Add only that entry; keep every other server and setting. An existing `opencode.json` that puts
-      servers directly under `mcp` → follow that shape. A file that cannot be parsed or safely merged →
-      leave it unchanged and show the entry.
-   4. Leave the file uncommitted. Tell the user to review and commit it to the base branch (pipeline
+      equals the host of `<url>` → it already exists: keep it, write nothing, report its name.
+   2. Otherwise ask once before writing, showing the file and the entry. Declined, no answer, a write the
+      host blocks, or a file that cannot be parsed or safely merged → write nothing and show the entry.
+      Else add only that entry and keep every other server and setting (an existing `opencode.json` that
+      puts servers directly under `mcp` → follow that shape).
+   3. Leave the file uncommitted. Tell the user to review and commit it to the base branch (pipeline
       worktrees are cut from there), restart the session and approve/sign in to the server themselves.
       A config entry is not a connection: never report the tracker as working from this step.
 

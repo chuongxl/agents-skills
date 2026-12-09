@@ -125,10 +125,9 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 ## Setup issue-tracker MCP checks
 
 - `--integration`, answer "neither" or no answer: no MCP file is changed.
-- Jira or GitHub chosen with a matching server already in the project config: file unchanged, server name reported.
-- Jira or GitHub chosen, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted.
-- Server named `github-actions` with another URL host does not count as the GitHub server; GitHub Enterprise answer uses the given MCP URL; GitHub on Copilot with github.com writes nothing.
-- Unparseable config file, declined write, or Hermes Agent: nothing written, user told what to add, setup still completes.
+- Matching server already in the project config (matched by URL host, so a `github-actions` server with another host does not count): file unchanged, server name reported.
+- Jira or GitHub chosen, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted. Declined write, unparseable file or Hermes Agent: nothing written, entry shown, setup completes.
+- GitHub Enterprise answer uses the given MCP URL; GitHub on Copilot with github.com writes nothing.
 - `--issue` GitHub URL with no GitHub MCP server connected: stops and asks to connect it; no `gh` fallback.
 
 ## Minimum pass criteria
