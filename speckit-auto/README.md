@@ -126,7 +126,7 @@ skill speckit-auto "Add two-factor authentication to login form"
 # Jira pipeline (requires a connected Atlassian MCP server)
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
-# GitHub issue pipeline (uses `gh`, no .env keys)
+# GitHub issue pipeline (requires a connected GitHub MCP server)
 skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
 
 # Fully automated: no human checkpoints
@@ -184,17 +184,13 @@ app to be launched unattended) and `commit_ticket` (default `true`: set `false` 
 `ticket.md` out of commits). Commits stage explicit paths and stop on credential-like files; under `--yolo`
 a diff touching CI/release config the spec does not name stops the run before the push.
 
-### Jira MCP in the project
+### Issue-tracker MCP in the project
 
-Jira `--issue` runs need an Atlassian MCP server. Setup asks whether the project reads Jira and, if no
-server is configured, offers to add one to `.mcp.json` (Claude Code, Copilot) or `opencode.json`
-(OpenCode); Hermes Agent is configured in its own settings. The file holds no credentials and is left
-uncommitted. Commit it to the base branch, restart and approve the server.
-
-A browser sign-in may be shared by projects that use the same endpoint. A project that needs its own
-Atlassian account uses an API token instead: the project file references it and you store it yourself, in
-`.claude/settings.local.json` (Claude Code), an environment variable (Copilot) or
-`~/.config/atlassian-mcp/<repo>` (OpenCode). Your organization admin must allow API-token authentication.
+`--issue` runs read Jira or GitHub issues only through an MCP server. Setup asks whether the project uses
+Jira or GitHub issues and, if the project MCP config has no matching server, offers to add one to
+`.mcp.json` (Claude Code, Copilot) or `opencode.json` (OpenCode); Hermes Agent is configured in its own
+settings. An existing server is kept. Setup does not authenticate or test the connection, and the file is
+left uncommitted: commit it to the base branch, restart, approve and sign in to the server yourself.
 
 ### Coding rules in `AGENTS.md`
 

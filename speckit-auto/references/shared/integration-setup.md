@@ -141,47 +141,33 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    5. Any failure here (Node.js unavailable, helper exit 2 for malformed markers, an invalid `Preferred libraries`
       table, or a non-regular `AGENTS.md`) is reported with the helper's error quoted and does **not** abort setup.
 
-3b. **Jira MCP (project config)** — `--issue` with a Jira URL needs a connected Atlassian MCP server
-   ([../pipeline/jira-intake.md](../pipeline/jira-intake.md)). Ask via the host ask tool: **"Will this
-   project read Jira issues?"** No, or no answer → skip and say so. Yes → ask: **"Does this project need
-   its own Atlassian account? (default: No)"** Hosts may store a browser (OAuth) sign-in per endpoint, not
-   per project, so projects using the same URL can share one login. Own account → send an API token as a
-   header; otherwise use browser sign-in.
+3b. **Issue-tracker MCP (project config)** — `--issue` reads issues only through an MCP server
+   ([../pipeline/jira-intake.md](../pipeline/jira-intake.md), [../pipeline/github-intake.md](../pipeline/github-intake.md)).
+   Ask via the host ask tool: **"Will this project read issues from Jira or GitHub?"** (Jira issue /
+   GitHub issue / neither). Neither, or no answer → skip and say so. Setup only makes sure the project
+   MCP config has the entry; it never authenticates, handles tokens or tests the connection.
 
-   `<url>` is `https://mcp.atlassian.com/v2/mcp`. `<VAR>` is `ATLASSIAN_MCP_AUTH_<REPO>` and `<repo>` is the
-   repo folder name; `<REPO>` is that name uppercased with every other character than `A-Z0-9` as `_`.
+   | Choice | Server name | `<url>` |
+   |--------|-------------|---------|
+   | Jira issue | `atlassian` | `https://mcp.atlassian.com/v2/mcp` |
+   | GitHub issue | `github` | `https://api.githubcopilot.com/mcp/` |
 
-   | Host | Project file | Browser sign-in entry | Own-account entry |
-   |------|--------------|-----------------------|-------------------|
-   | Claude Code, GitHub Copilot | `<repo-root>/.mcp.json` | `mcpServers.atlassian` = `{"type": "http", "url": "<url>"}` | the same plus `"headers": {"Authorization": "Basic ${<VAR>}"}` |
-   | OpenCode | `<repo-root>/opencode.json` (or the existing `opencode.jsonc`) | `mcp.servers.atlassian` = `{"type": "remote", "url": "<url>"}` | the same plus `"oauth": false, "headers": {"Authorization": "Basic {file:~/.config/atlassian-mcp/<repo>}"}` |
-   | Hermes Agent | none | write nothing; tell the user to add the server in Hermes' own MCP settings | same |
+   | Host | Project file | Entry |
+   |------|--------------|-------|
+   | Claude Code, GitHub Copilot | `<repo-root>/.mcp.json` | `mcpServers.<name>` = `{"type": "http", "url": "<url>"}` |
+   | OpenCode | `<repo-root>/opencode.json` (or the existing `opencode.jsonc`) | `mcp.servers.<name>` = `{"type": "remote", "url": "<url>"}` |
+   | Hermes Agent | none | write nothing; tell the user to add the server in Hermes' own MCP settings |
 
-   1. Read the host's file (Copilot also reads `.github/mcp.json`). A server whose name or URL mentions
-      `atlassian` or `jira` → keep it and write nothing, unless the user wants an own account and it has no
-      `Authorization` header: then offer to change that one entry.
-   2. Ask once before writing, showing the file and the entry. Declined, no answer, or a write the host blocks
-      (project MCP files can be protected) → write nothing, never work around it, and show the entry.
-   3. Add or change only that entry; keep every other server and setting. An existing `opencode.json` that
-      puts servers directly under `mcp` → follow that shape. A file that cannot be parsed or safely merged
-      → leave it unchanged and show the entry. The project file holds the reference only, never a token.
-   4. **Own account only — the user stores the credential.** Never ask for it in chat, read it, print it or
-      write it. The value is the base64 of `email:api_token`; the user creates the token for this
-      project's account (an organization admin must allow API-token authentication) and can encode it
-      without leaving it in shell history:
-      `read -rs T; printf '%s' "<email>:$T" | base64 | tr -d '\n'; unset T`
-      - Claude Code: `{"env": {"<VAR>": "<value>"}}` merged into `<repo-root>/.claude/settings.local.json`.
-        Run `git check-ignore -q .claude/settings.local.json`; not ignored → tell the user to ignore it
-        before adding the value.
-      - GitHub Copilot: export `<VAR>` in the environment that starts Copilot.
-      - OpenCode: the value alone in `~/.config/atlassian-mcp/<repo>` (mode 600). It sits outside the repo
-        so worktrees see it; `{env:...}` is not used because a running OpenCode service may not have it.
-      - A service account API key uses `Bearer` instead of `Basic`, with the key itself as the value.
-   5. Leave the project file uncommitted. Tell the user to review and commit it to the base branch
-      (pipeline worktrees are cut from there), restart the session, approve the server, sign in if using
-      browser sign-in, and disable any other Atlassian connector so the wrong account is not used.
-   6. A config file is not a connection: never report Jira as working from this step. Tell the user to
-      check that it reaches this project's Jira site.
+   1. Read the host's file (Copilot also reads `.github/mcp.json`). A server whose name or URL matches the
+      choice (`atlassian`/`jira`, or `github`) → it already exists: keep it, write nothing, report its name.
+   2. Otherwise ask once before writing, showing the file and the entry. Declined, no answer, or a write the
+      host blocks → write nothing and show the entry.
+   3. Add only that entry; keep every other server and setting. An existing `opencode.json` that puts
+      servers directly under `mcp` → follow that shape. A file that cannot be parsed or safely merged →
+      leave it unchanged and show the entry.
+   4. Leave the file uncommitted. Tell the user to review and commit it to the base branch (pipeline
+      worktrees are cut from there), restart the session and approve/sign in to the server themselves.
+      A config entry is not a connection: never report the tracker as working from this step.
 
    Any failure here is reported and does **not** abort setup.
 
@@ -226,5 +212,5 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
 5. Report: resolved provider, verification opt-in result (enabled/disabled, and the generated
    skill's commit hash if enabled), the coding-rules result (helper `action`, `claude_md` when
-   requested, commit hash or the reason nothing was committed), the Jira MCP result (skipped, existing
+   requested, commit hash or the reason nothing was committed), the issue-tracker MCP result (skipped, existing
    server, entry added or changed, or entry shown only; browser sign-in or own account), and file path written. **END TURN.**

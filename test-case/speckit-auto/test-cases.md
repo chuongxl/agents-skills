@@ -118,14 +118,13 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 - `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
 
-## Setup Jira MCP checks
+## Setup issue-tracker MCP checks
 
-- `--integration`, Jira = No or unanswered: no MCP file is read for writing, created or changed.
-- Jira = Yes with an existing Atlassian/Jira server: file unchanged, server name reported.
-- Jira = Yes, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted.
-- Own account = Yes: the project file holds only a `${<VAR>}` or `{file:...}` reference; setup never asks for, reads or writes the token; an unignored `.claude/settings.local.json` is flagged.
-- Own account in two projects: each host session sends that project's credential, also from a git worktree.
+- `--integration`, answer "neither" or no answer: no MCP file is changed.
+- Jira or GitHub chosen with a matching server already in the project config: file unchanged, server name reported.
+- Jira or GitHub chosen, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted.
 - Unparseable config file, declined write, or Hermes Agent: nothing written, user told what to add, setup still completes.
+- `--issue` GitHub URL with no GitHub MCP server connected: stops and asks to connect it; no `gh` fallback.
 
 ## Minimum pass criteria
 

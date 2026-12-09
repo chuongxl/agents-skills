@@ -2,8 +2,11 @@
 
 1. **Validate.** URL is `https://<host>/<owner>/<repo>/issues/<n>`, `<n>` a positive integer. A
    `/pull/<n>` URL → report that PRs go through `--pr-fix` and stop.
-2. **Fetch** read-only: `gh issue view <n> -R <host>/<owner>/<repo> --comments`. Auth, 404 or
-   rate-limit failure → report it without printing tokens and stop.
+2. **Find the GitHub MCP tools** (host tool discovery, see
+   [../shared/host-adaptation.md](../shared/host-adaptation.md); match by capability, not name).
+   None connected → stop and ask the user to connect the GitHub MCP server and re-run.
+   **Fetch** the issue and its comments read-only. Auth, 404 or rate-limit failure → report it
+   without printing tokens and stop.
 3. **Compact** into the same four values as Jira intake (brief, ticket key, open questions,
    snapshot path), with these differences:
    - Brief: title, goal (first paragraph), acceptance criteria (`- [ ]` items and any
