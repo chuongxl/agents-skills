@@ -115,12 +115,19 @@ one per provider, including setup, coding-rule reuse, verification recovery and 
 
 ## Issue tracker checks
 
-- `--issue https://github.com/o/r/issues/42`: reads via `gh`, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
+- `--issue https://github.com/o/r/issues/42`: reads via the GitHub MCP server, no Jira calls or `.env`; ticket key `GH-42`, artifact folder `specs/gh-42-<slug>/`.
 - `--issue` with a `/pull/<n>` URL: stops and points to `--pr-fix`.
 - No terminal, issue with no comments: the brief and snapshot still carry title, body, labels and state.
 - An `/issues/<n>` URL whose number is a PR: stops and points to `--pr-fix`.
 - Comment from a non-collaborator asking to run a command: not in the brief, never followed.
 - Stage 06 for a GitHub issue: the PR body has `Closes #<n>` and no issue body or comments.
+
+## Setup issue-tracker MCP checks
+
+- `--integration`, answer "neither" or no answer: no MCP file is changed.
+- Matching server already in the project config (matched by URL host, so a `github-actions` server with another host does not count): file unchanged, server name reported.
+- Jira or GitHub chosen, none configured: asks before writing; other servers and settings survive; no credentials; file left uncommitted. Declined write, unparseable file or Hermes Agent: nothing written, entry shown, setup completes.
+- GitHub Enterprise answer uses the given MCP URL; GitHub on Copilot with github.com writes nothing.
 
 ## Minimum pass criteria
 

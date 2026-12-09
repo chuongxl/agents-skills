@@ -141,6 +141,36 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
    5. Any failure here (Node.js unavailable, helper exit 2 for malformed markers, an invalid `Preferred libraries`
       table, or a non-regular `AGENTS.md`) is reported with the helper's error quoted and does **not** abort setup.
 
+3b. **Issue-tracker MCP (project config)** — `--issue` reads issues only through an MCP server
+   ([../pipeline/jira-intake.md](../pipeline/jira-intake.md), [../pipeline/github-intake.md](../pipeline/github-intake.md)).
+   Ask via the host ask tool: **"Will this project read issues from Jira or GitHub?"** (Jira issue /
+   GitHub issue / neither). Neither, or no answer → skip and say so. GitHub → also ask whether the issues are
+   on github.com (default) or GitHub Enterprise; Enterprise → ask for its MCP server URL and use it as `<url>`.
+
+   | Choice | `<name>` = `<url>` |
+   |--------|--------------------|
+   | Jira issue | `atlassian` = `https://mcp.atlassian.com/v2/mcp` |
+   | GitHub issue | `github` = `https://api.githubcopilot.com/mcp/` |
+
+   | Host | Project file | Entry |
+   |------|--------------|-------|
+   | Claude Code, GitHub Copilot | `<repo-root>/.mcp.json` | `mcpServers.<name>` = `{"type": "http", "url": "<url>"}` |
+   | OpenCode | `<repo-root>/opencode.json` (or the existing `opencode.jsonc`) | `mcp.servers.<name>` = `{"type": "remote", "url": "<url>"}` |
+   | Hermes Agent | none | write nothing; tell the user to add the server in Hermes' own MCP settings |
+
+   1. GitHub on GitHub Copilot with github.com → Copilot has a built-in GitHub MCP server: write nothing and
+      say so. Otherwise read the host's file (Copilot also reads `.github/mcp.json`). A server whose URL host
+      equals the host of `<url>` → it already exists: keep it, write nothing, report its name.
+   2. Otherwise ask once before writing, showing the file and the entry. Declined, no answer, a write the
+      host blocks, or a file that cannot be parsed or safely merged → write nothing and show the entry.
+      Else add only that entry and keep every other server and setting (an existing `opencode.json` that
+      puts servers directly under `mcp` → follow that shape).
+   3. Leave the file uncommitted. Tell the user to review and commit it to the base branch (pipeline
+      worktrees are cut from there), restart the session and approve/sign in to the server themselves.
+      A config entry is not a connection: never report the tracker as working from this step.
+
+   Any failure here is reported and does **not** abort setup.
+
 4. **Post-setup message** (always shown — whether install ran or was skipped):
 
    - **github-speckit:**
@@ -182,4 +212,5 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
 5. Report: resolved provider, verification opt-in result (enabled/disabled, and the generated
    skill's commit hash if enabled), the coding-rules result (helper `action`, `claude_md` when
-   requested, commit hash or the reason nothing was committed), and file path written. **END TURN.**
+   requested, commit hash or the reason nothing was committed), the issue-tracker MCP result (skipped, existing
+   server, entry added or changed, or entry shown only), and file path written. **END TURN.**

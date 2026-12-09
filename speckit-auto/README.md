@@ -1,312 +1,312 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.12.2-blue)
+![Version](https://img.shields.io/badge/version-0.13.0-blue)
 
-**Version**: 0.12.2
+**Version**: 0.13.0
 **Author**: Alex Nguyen
 
-## Overview
+Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
+implementation and a draft pull request, built from a written spec instead of a prompt.
 
-Speckit Auto runs a complete spec-driven delivery pipeline from a requirement, Jira issue or GitHub issue:
-intake, spec/design, implementation, an automatic `speckit-code-review` remediation loop until
-pass, then human review (default mode) or fully automated (YOLO mode) commit and push, optional verification, and a gated draft PR.
+## Contents
 
-It is a **provider factory**: the same pipeline runs on either of two pluggable providers,
-selected once and fixed for the run:
+- [What it does](#what-it-does)
+- [The workflow](#the-workflow)
+- [Quick start](#quick-start)
+- [Invocation reference](#invocation-reference)
+- [Default vs YOLO mode](#default-vs-yolo-mode)
+- [Providers](#providers)
+- [Features](#features)
+- [Install and requirements](#install-and-requirements)
+- [Structured run events](#structured-run-events)
+- [Troubleshooting](#troubleshooting)
 
-| Provider | What runs the stages |
-|----------|----------------------|
-| `github-speckit` | Repo-installed GitHub Spec Kit agents (`/speckit.specify`, `/speckit.plan`, `/speckit.implement`, ...) |
-| `superpowers` | The `obra/superpowers` skills library (`brainstorming`, `writing-plans`, `subagent-driven-development`, ...) |
+## What it does
 
-Both providers run the same six shared pipeline stages; only the stage agents/skills, install
-layout, and fix-application style differ (provider adapters under `references/providers/`).
+Most agent runs go straight from a prompt to code, so intent is lost and review is a guess.
+Speckit Auto forces the work through a fixed, auditable pipeline:
 
-The pipeline:
+1. **Write the spec first.** Requirements, plan and tasks are produced and committed before any code.
+2. **Implement against the spec.** Every task traces back to an acceptance criterion.
+3. **Review until it passes.** `speckit-code-review` compares the code to the spec and returns a
+   strict JSON verdict. The loop fixes findings and re-reviews until the verdict is `pass`.
+4. **Hand off cleanly.** Commit, push, mark the spec `completed`, and open a draft PR.
 
-1. **Stage 01 — Preflight + Intake**: linked worktree + feature branch, mandatory startup
-   framework recovery gate (checks provider skills/agents and auto-installs on user confirmation
-   if missing), project context from
-   `docs/guidelines/architecture.md`, issue intake when `--issue` is used.
-2. **Stage 02 — Spec / Design**: spec, plan, tasks via the provider's stages, with review
-   interviews (default mode) or autonomous self-review (YOLO), a mandatory self-review gate, and a
-   spec/plan commit before implementation starts.
-3. **Stage 03 — Implement + Code Review Loop** (NO-STOP ZONE): implement → converge/verify → run
-   `speckit-code-review` → fix → repeat until `pass`. No human gates in either mode.
-4. **Stage 04 — Human Review / Implementation Commit**: default mode asks for human approval
-   before committing; YOLO mode auto-commits. Both modes push the implementation and hand off to
-   Stage 05.
-5. **Stage 05 — Verification** (conditional): only runs when verification was enabled at
-   `--integration` setup time. Updates the project's generated `verify-<app>` skill for the
-   just-implemented feature, runs it, and assesses the captured evidence against the spec's acceptance criteria, then asks
-   for a pass/investigate confirmation (default mode). In YOLO the assessment is the gate: a
-   mismatch loops back through Stage 03 (max 3 passes), a clean result continues. An app that cannot run after one retry is reported as `unavailable`: YOLO continues and the PR is marked UNVERIFIED, default mode asks whether to continue. Skipped entirely (with a
-   report line saying so) when verification was not opted into.
-6. **Stage 06 — Clean / Commit / Push / PR / Complete**: tears down anything Stage 05 launched,
-   commits verification artifacts (if any), marks the spec `completed` and pushes it. Opening a
-   pull request sits behind its own gate: default mode asks (`pr-publish`) and skips the PR when
-   declined; YOLO opens the draft PR on its own. An existing PR for the branch is reused, never
-   duplicated; submodules with local commits get their own PR where the remote is GitHub —
-   non-blocking per repo.
+| You provide | You get |
+|-------------|---------|
+| Requirement text | A spec, plan and tasks under `specs/<feature>/`, plus the implementation |
+| `--issue <Jira or GitHub issue URL>` | The same, with the issue read as intake and an execution report |
+| `--pr-fix <PR URL>` and a fix request | A fix pushed to that PR's existing head, never a second PR |
 
-## Install
+## The workflow
 
-Copy the `speckit-auto` folder (with `speckit-code-review`) into the host's
-skill directory: `~/.agents/skills/` (Copilot), `~/.claude/skills/` (Claude Code),
-`~/.config/opencode/skills/` (OpenCode), or `~/.hermes/skills/` (Hermes Agent; `/opt/data/skills/`
-inside its Docker container). The skill is auto-discovered from those locations.
-Requires git, bash, and Node.js >=22.13 for the built-in structured event producer. Also copy
-`create-verification-skill` if this repo opts into Stage 05 verification — it's a conditional
-dependency, only invoked when verification was enabled at `--integration` setup time.
+```mermaid
+flowchart LR
+  A[Requirement / issue] --> S1[01 Preflight + Intake]
+  S1 --> S2[02 Spec / Design]
+  S2 --> S3[03 Implement + Review loop]
+  S3 -->|review = pass| S4[04 Commit + push]
+  S4 --> S5[05 Verification]
+  S5 --> S6[06 Complete + draft PR]
+  S3 -->|findings| S3
+  S5 -->|mismatch, YOLO| S3
+```
 
-**Key rule**: Stage 03 is a **NO-STOP ZONE** in both default and YOLO modes; code review loops continue automatically until the spec is satisfied.
+| Stage | What happens | Human gates (default mode) |
+|-------|--------------|----------------------------|
+| **01 Preflight + Intake** | Linked git worktree and feature branch; run events initialised; provider validated (missing framework is installed on confirmation); project context loaded from `docs/guidelines/architecture.md`; Jira/GitHub issue read | Provider install confirmation, only if missing |
+| **02 Spec / Design** | Spec, plan and tasks written by the provider, then self-reviewed; spec and plan committed before code | Review interviews, then a start-implementation confirmation |
+| **03 Implement + Review** | Implement, converge, run project checks, run `speckit-code-review`, fix, repeat until `pass`. A circuit breaker bounds runaway loops | None. This is a **no-stop zone** in both modes |
+| **04 Review + Commit** | Human reviews the result, then the implementation is committed and pushed | Implementation approval |
+| **05 Verification** | Optional. Updates and runs the project's `verify-<app>` skill, then judges the evidence against the acceptance criteria | Pass / investigate confirmation |
+| **06 Complete + PR** | Tears down anything Stage 05 started, commits verification artifacts, marks the spec `completed`, pushes, opens a draft PR | `pr-publish` approval |
 
-<img width="754" height="501" alt="image" src="https://github.com/user-attachments/assets/bc5e90df-0523-4951-a195-3b740d1d38c6" />
+Details worth knowing:
+
+- **The review gate is the only way out of Stage 03.** No pass, no commit.
+- **Stage 05 is opt-in per repository**, set once at `--integration` time and independent of
+  `--yolo`. When it is off, the report says it was skipped. An app that cannot start after one
+  retry is reported `unavailable`: YOLO continues and marks the PR UNVERIFIED, default mode asks.
+- **YOLO verification mismatches loop back** through Stage 03, up to 3 passes.
+- **PRs are never duplicated.** An existing PR for the branch is reused. Submodules with local
+  commits get their own PR where the remote is GitHub, and a failure there does not block the rest.
+- **Commits are guarded.** They stage explicit paths and stop on credential-like files. Under
+  `--yolo`, a diff touching CI or release config that the spec does not name stops before the push.
 
 <img width="2120" height="3775" alt="spec-driven-development-Speckit-Auto-Skill drawio" src="https://github.com/user-attachments/assets/cbe59272-6c75-4f33-bdf9-ad7d0f6aaa22" />
 
-### Provider System
+## Quick start
 
-Speckit Auto resolves its provider only from repo-local `.speckit/integration.json`.
-Missing or invalid config stops the pipeline and directs you to `--integration <provider>`.
-There is no global fallback or first-run provider prompt. The same file's `verification` field
-(also set at `--integration` setup time) gates Stage 05.
+**1. Install** the folder (see [Install and requirements](#install-and-requirements)).
 
-Supported providers:
-
-| Provider | Location | Use Case |
-|----------|----------|----------|
-| `github-speckit` | Repo-installed GitHub Spec Kit agents | GitHub Actions + Spec Kit environment |
-| `superpowers` | Superpowers skills library (obra/superpowers) | Local, Claude Code, flexible environments |
-
-Each provider includes stage-specific reference files that implement the pipeline logic for that environment.
-
-### YOLO vs Default Mode
-
-**Default Mode** (recommended for critical features):
-- Runs Stages 01–06 with Stage 02 approvals, implementation-start confirmation, Stage 04 review,
-  and (when verification is enabled) the Stage 05 verification confirmation
-- Requires explicit human approval before implementation commit/push
-- Requires explicit human approval before a pull request is opened — the implementation approval
-  alone does not authorize publishing the branch
-- Best for production, regulatory, or high-stakes work
-
-**YOLO Mode** (`--yolo` flag):
-- Runs the same six stages, skipping human approvals and using autonomous checks
-- Stage 04 auto-commits; Stage 06 marks the spec completed and pushes the completion commit
-- Opens the draft pull request without a human wait — `--yolo` is the authorization to publish
-- Ideal for internal tools, experiments, or when continuous delivery is the goal
-- All code still passes speckit-code-review before merge; if verification is enabled, it still
-  runs — YOLO only skips asking a human to confirm the result
-
-**Verification is independent of mode.** It is enabled or disabled once, per repo, at
-`--integration` setup time — not per run, and not tied to `--yolo`.
-
----
-
-## 3. Quick Start
-
-### Installation
-
-#### GitHub Copilot CLI
-Speckit Auto is auto-discovered from `~/.agents/skills/` or the repository's `.github/skills/` path, depending on how the skill is installed. No manual setup is required after copying the skill into one of those locations.
-
-#### Claude Code
-Install the skill from the Superpowers skills library, or copy the skill directory to `~/.claude/skills/`.
-
-#### Local Usage (Standalone)
-Clone the skill.
-
-### First Use: Default Mode (With Human Review)
+**2. One-time repo setup** picks the provider and whether Stage 05 verification is enabled:
 
 ```bash
-# Requirement pipeline (default mode, human review at the end)
+skill speckit-auto --integration github-speckit   # or: superpowers
+```
+
+This writes `.speckit/integration.json`, the only provider source. It also installs a missing
+framework and writes the [coding rules](#coding-rules-in-agentsmd) block.
+
+**3. Run a pipeline:**
+
+```bash
+# From a requirement, human review at the gates
 skill speckit-auto "Add two-factor authentication to login form"
 
-# Jira pipeline (requires a connected Atlassian MCP server)
+# From a GitHub issue (uses a connected GitHub MCP server) or a Jira issue (uses a connected Atlassian MCP server)
+skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
 skill speckit-auto --issue https://jira.example.com/browse/PROJ-123
 
-# GitHub issue pipeline (uses `gh`, no .env keys)
-skill speckit-auto --issue https://github.com/OWNER/REPO/issues/42
-
-# Fully automated: no human checkpoints
+# No human checkpoints
 skill speckit-auto --yolo --issue https://jira.example.com/browse/PROJ-456
 
-# Optional caller-supplied attempt UUID, retained on resume
-skill speckit-auto --run-id 123e4567-e89b-42d3-a456-426614174000 --issue https://jira.example.com/browse/PROJ-123
-
-# Caller-chosen worktree and branch (reused if present, created if not)
-skill speckit-auto --run-id 123e4567-e89b-42d3-a456-426614174000 --worktree .worktrees/proj-123-run1 --branch agentops/proj-123-run1 --issue https://jira.example.com/browse/PROJ-123
-
-# Fix an existing open PR without creating another one
+# Fix an existing open PR
 skill speckit-auto --pr-fix https://github.com/owner/repo/pull/42 "Fix the failing test"
 ```
 
-On Copilot/Claude Code invoke as `/speckit-auto <flags>`; on OpenCode and Hermes Agent embed the
-flags in the trigger message (e.g. a Slack thread `@hermes start DEMO-42 --issue <url>`).
+On Copilot and Claude Code invoke it as `/speckit-auto <flags>`. On OpenCode and Hermes Agent put
+the flags in the trigger message, for example `@hermes start DEMO-42 --issue <url>`.
+
+<img width="754" height="501" alt="image" src="https://github.com/user-attachments/assets/bc5e90df-0523-4951-a195-3b740d1d38c6" />
+
+## Invocation reference
+
+| Input | Meaning |
+|-------|---------|
+| free text | Requirement pipeline |
+| `--issue <url>` | Issue pipeline. Jira browse URL or `https://<host>/<owner>/<repo>/issues/<n>` |
+| `--pr-fix <PR URL>` + fix request | Fix an existing open GitHub PR. Cannot combine with `--issue` or `--integration` |
+| `--integration <provider>` | Setup only, no pipeline. Providers: `github-speckit`, `superpowers` |
+| `--coding-rules <true\|false>` | With `--integration` only: re-enable or opt out of the `AGENTS.md` rules |
+| `--yolo` | No human checkpoints, and authorizes opening the draft PR |
+| `--run-id <uuid>` | Caller-supplied attempt ID, kept across resumes. A fresh retry needs a new one |
+| `--worktree <path> --branch <name>` | Caller-chosen worktree and branch. Always a pair |
 
 ### Caller-chosen worktree
 
-`--worktree <path> --branch <name>` (always together) names the worktree and branch the run uses.
-The path must sit directly under `<repo-root>/.worktrees/`; a relative path resolves against the
-primary checkout. If that worktree exists with that branch, the run reuses it; if neither exists,
-the run creates it. Anything in between stops the run. For `--issue` and requirement runs the
-skill still chooses and syncs the base branch, but it never renames or moves a supplied branch or
-worktree. For `--pr-fix` a new worktree starts at the verified PR head. Without the flags the
-run picks its own worktree as before. On reuse, config is merged by key: the primary checkout wins
-conflicts, and worktree-only keys are retained.
+The path must sit directly under `<repo-root>/.worktrees/` (a relative path resolves against the
+primary checkout). If that worktree exists with that branch the run reuses it; if neither exists
+it creates them; anything in between stops the run. A supplied branch or worktree is never renamed
+or moved. For `--pr-fix` a new worktree starts at the verified PR head. Without the flags the run
+picks its own. On reuse, config merges by key: the primary checkout wins conflicts and
+worktree-only keys are kept.
 
-### Fix an existing PR
+### Fixing an existing PR
 
-`--pr-fix <PR URL>` requires an open GitHub PR and a fix request. It reuses a validated supplied
-worktree or creates one from the PR head, reuses a relevant spec when available, and reviews the
-PR directly when none exists. Default mode asks before updating the PR; `--yolo` authorizes the
-update. The pipeline pushes only to the resolved PR head, never force-pushes, and never opens a
-second PR. Unrelated edits in a supplied worktree are preserved and excluded from the fix; an
-inaccessible head or edits that cannot be separated safely stop the run.
+`--pr-fix` needs an open GitHub PR, a fix request, `gh` access and push permission to the PR's
+actual head repository. It reuses a matching spec when one exists, otherwise it reviews the PR
+directly. It pushes only to the resolved PR head, never force-pushes and never opens a second PR.
+Default mode asks before updating the PR; `--yolo` authorizes it. Unrelated edits in a supplied
+worktree are preserved and excluded. An inaccessible head, or edits that cannot be separated
+safely, stop the run.
 
-### Provider setup (one-time)
+### Issue intake
 
-```bash
-skill speckit-auto --integration github-speckit   # or superpowers
-```
+- **Jira** is read only through a connected Atlassian MCP server. No `.env` credentials are read.
+- **GitHub** is read with `gh`. A `/pull/<n>` URL stops with a pointer to `--pr-fix`.
+- The PR body never copies the ticket description or comments. The full snapshot is `ticket.md`
+  in the branch.
 
-Writes `.speckit/integration.json` in the repo — the **only** provider source (no global state).
-Without it, the pipeline stops and asks you to run the command above. Missing framework
-installations (Spec Kit agents not in the repo, superpowers skills not installed) are also
-repaired by this setup command, per provider.
+## Default vs YOLO mode
 
-Provider installs are **pinned to verified commits** in
-[references/providers/pins.md](references/providers/pins.md) (spec-kit v1.4.0, superpowers v7.0.2 as of
-2026-11-16); bumping them is a reviewed change, never a run-time lookup. Other keys in
-`.speckit/integration.json`: `verification_yolo` (default `false`: `--yolo` skips Stage 05 unless you allow the
-app to be launched unattended) and `commit_ticket` (default `true`: set `false` to keep the Jira snapshot
-`ticket.md` out of commits). Commits stage explicit paths and stop on credential-like files; under `--yolo`
-a diff touching CI/release config the spec does not name stops the run before the push.
+| | Default | YOLO (`--yolo`) |
+|---|---------|------------------|
+| Stage 02 | Review interviews and start-implementation confirmation | Autonomous self-review |
+| Stage 03 | No-stop review loop | No-stop review loop |
+| Stage 04 | Human approves the commit and push | Auto-commit with generated message |
+| Stage 05 | Human confirms the verification result | Result auto-assessed against the spec |
+| Stage 06 | `pr-publish` gate; declining skips the PR | Opens the draft PR |
+| Best for | Production, regulated or high-stakes work | Internal tools, experiments, continuous delivery |
+
+The implementation approval does not authorize publishing. Opening a PR is its own gate.
+YOLO still runs the full review loop and, if enabled, verification. It only skips asking a human.
+
+## Providers
+
+The pipeline is a **provider factory**. Both providers run the same six stages. They differ in
+which agents or skills execute each stage, the install layout and how fixes are applied
+(adapters in `references/providers/`). The provider is read once from
+`.speckit/integration.json` and fixed for the run. It is never inferred from repo contents, and
+there is no global fallback or first-run prompt.
+
+| Provider | Runs the stages with | Fits |
+|----------|----------------------|------|
+| `github-speckit` | Repo-installed GitHub Spec Kit agents (`/speckit.specify`, `/speckit.plan`, `/speckit.implement`, ...) | Spec Kit environments, CI |
+| `superpowers` | The `obra/superpowers` skills (`brainstorming`, `writing-plans`, `subagent-driven-development`, ...) | Local and Claude Code workflows |
+
+Installs are **pinned to verified commits** in
+[references/providers/pins.md](references/providers/pins.md). Bumping them is a reviewed change,
+never a run-time lookup.
+
+Other `.speckit/integration.json` keys:
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `verification` | absent = off | Enables Stage 05 |
+| `verification_yolo` | `false` | Lets `--yolo` run Stage 05 by launching the app unattended |
+| `commit_ticket` | `true` | `false` keeps the Jira snapshot `ticket.md` out of commits |
+| `coding_rules` | `true` | `false` opts out of the `AGENTS.md` block |
+
+## Features
 
 ### Coding rules in `AGENTS.md`
 
-AI agents tend to hand-write generic code (date math, parsers, retry loops, validation) that a
-library already in the project provides. Setup therefore also writes a managed block into the
-project's root `AGENTS.md`, which coding agents load in every session:
+Agents tend to hand-write date math, parsers and retry loops that a project library already
+provides. Setup writes a managed block from [assets/coding-rules.md](assets/coding-rules.md) into
+the project's root `AGENTS.md`: reuse first, never hand-write what a maintained library does, no
+new dependency without approval, keep changes small.
 
-- **What it writes:** the rules in [assets/coding-rules.md](assets/coding-rules.md) — reuse first,
-  never hand-write what a maintained library does, no new dependency without approval, keep changes
-  small — between `speckit-auto:coding-rules` markers.
-- **How:** `scripts/agents-rules.mjs` creates `AGENTS.md` when it is missing, appends the block
-  when the file has none, refreshes the block when it is older or was edited, and otherwise does
-  nothing. It splices only the marker-to-marker slice: line endings, trailing whitespace and all
-  other bytes outside the block are preserved. Re-running setup is safe.
-- **Claude Code:** it loads `CLAUDE.md`, so on that host setup also makes `CLAUDE.md` import the
-  file with an `@AGENTS.md` line.
-- **Your part:** setup drafts a `## Preferred libraries` table (concern → library) deterministically
-  from **declared, non-dev** dependencies through a fixed catalog of unambiguous concerns, capped
-  at 12 rows. It is yours to edit and is never overwritten; `agents-rules.mjs libraries validate`
-  accepts other declared packages under supported concerns and recognizes earlier concern labels
-  without rewriting the table. It rejects unsafe names, undeclared packages, unsupported concerns
-  and known concern/library mismatches.
-- **Commit:** `chore(agents): add speckit-auto coding rules`, separate from any feature work and
-  not pushed. Merge it into the base branch — pipeline worktrees are cut from there.
-- **Opt out / back in:** set `"coding_rules": false` in `.speckit/integration.json`, or re-enable
-  with `/speckit-auto --integration <provider> --coding-rules true`.
+- `scripts/agents-rules.mjs` creates, appends or refreshes the block between
+  `speckit-auto:coding-rules` markers and preserves every byte outside it. Re-running is safe.
+- Claude Code loads `CLAUDE.md`, so setup also adds an `@AGENTS.md` import there.
+- A `## Preferred libraries` table is drafted from declared non-dev dependencies (max 12 rows).
+  It is yours to edit and is never overwritten. `agents-rules.mjs libraries validate` rejects
+  unsafe names, undeclared packages and mismatched concerns.
+- Setup commits it as `chore(agents): add speckit-auto coding rules`, unpushed. Merge it into the
+  base branch, since pipeline worktrees are cut from there.
+- Opt out with `"coding_rules": false`, or back in with `--integration <provider> --coding-rules true`.
 
-Stage 01 validates the block with `agents-rules.mjs check`; only a valid, supported block is passed
-downstream as `coding_rules`. With one, the plan must carry a `Reuse & dependencies` section
-(approving the plan approves the new dependencies it lists), the implementer and reviewer receive
-the cached object, and `speckit-code-review` **v0.0.7+** fails the review on reinvented code or an
-undeclared dependency. Without a valid block, none of this runs.
+Stage 01 validates the block with `agents-rules.mjs check`. Only a valid, supported block turns
+the rules on. Then the plan must carry a `Reuse & dependencies` section (approving the plan
+approves those dependencies), the implementer and reviewer receive the rules, and
+`speckit-code-review` **v0.0.7+** fails the review on reinvented code or an undeclared
+dependency. Without a valid block none of this runs.
 
-## Project Context
+### Project context
 
-If the repo has `docs/guidelines/architecture.md`, Stage 01 parses it once into an in-memory
-project context (repo map, arch pattern, dependency rule, linked guideline files) that every
-stage must use for task assignment, naming, and architecture compliance. Guideline files are
-lazy-loaded and cached. If `docs/guidelines/` is absent, the pipeline continues with an inferred
-repo map.
+If `docs/guidelines/architecture.md` exists, Stage 01 parses it once into a context (repo map,
+architecture pattern, dependency rule, linked guidelines) that every stage uses for task
+placement, naming and architecture compliance. Guideline files load lazily and are cached. Without
+it, the pipeline infers a repo map.
 
-## Sub-Skill Dependencies
+### Execution report
 
-- `speckit-code-review` — authoritative JSON pass/fail gate; the only way Stage 03 exits
-- `create-verification-skill` — generates/updates the project's `verify-<app>` skill; conditional
-  on the `verification` opt-in persisted at `--integration` setup time; not needed if verification
-  was never enabled for this repo
+`--issue` runs keep `<artifact_folder>/execution-report.md` with stage progress and blockers. It
+has no token or cost estimates.
 
-## Progressive Loading (context budget)
+### Progressive loading
 
-`SKILL.md` is an entry point, not a manual. Only three reference files are loaded at the start of
-a pipeline run — the run contract, the resolved provider adapter, and the Stage 01 file. Every
-other file loads at the exact moment its step runs:
+`SKILL.md` is an entry point, not a manual. Only three files load at the start: the run contract,
+the resolved provider adapter and the Stage 01 file. Everything else loads at the step that needs
+it. The unselected provider and stages you are not in never load, and files already in context
+are never re-read. Stage-local context is dropped on leaving a stage.
 
-| File | Load trigger |
-|------|--------------|
-| `references/shared/operating-rules.md` | pipeline entry (run contract) |
-| `references/providers/<provider>.md` | pipeline entry — resolved provider only |
-| `references/pipeline/stage-0N-*.md` | entering that stage |
-| `references/shared/run-events.md` | after the worktree gate, at first event initialization |
-| `references/shared/commit.md` | first commit gate (Stage 02 → 03) |
-| `references/shared/host-adaptation.md` | a step needs an ask tool, skill dir, or install host key |
-| `references/shared/integration-setup.md` | `--integration` runs (no stage file loads at all) |
-| `references/providers/<provider>-install.md` | provider validation failed — never on a healthy run |
-| `references/pipeline/jira-intake.md` | `--issue` run with a Jira URL |
-| `references/pipeline/github-intake.md` | `--issue` run with a GitHub issue URL |
+| File | Loads when |
+|------|------------|
+| `references/shared/operating-rules.md` | Pipeline entry |
+| `references/providers/<provider>.md` | Pipeline entry, resolved provider only |
+| `references/pipeline/stage-0N-*.md` | Entering that stage |
+| `references/shared/run-events.md` | First event initialization, after the worktree gate |
+| `references/shared/commit.md` | First commit gate |
+| `references/shared/host-adaptation.md` | A step needs an ask tool, skill dir or install host key |
+| `references/shared/integration-setup.md` | `--integration` runs |
+| `references/providers/<provider>-install.md` | Provider validation failed |
+| `references/pipeline/{jira,github}-intake.md` | `--issue` run with that tracker |
+| `references/pr-fix/*` | `--pr-fix`, when the stage directs |
 
-Rules enforced by the skill: never load the unselected provider, never load a stage you are not
-in, never re-read a file already in context, and drop stage-local context (interviews, failed
-review bodies, unused guideline files) when leaving a stage.
+### Sub-skill dependencies
+
+| Skill | Role |
+|-------|------|
+| `speckit-code-review` | Authoritative JSON pass/fail gate. Invoked as a skill so the verdict returns in-band |
+| `create-verification-skill` | Generates the project's `verify-<app>` skill. Needed only if verification was enabled |
+
+## Install and requirements
+
+Copy the `speckit-auto` folder, plus `speckit-code-review` (and `create-verification-skill` if
+you enable verification), into the host's skill directory:
+
+| Host | Directory |
+|------|-----------|
+| GitHub Copilot | `~/.agents/skills/` or the repo's `.github/skills/` |
+| Claude Code | `~/.claude/skills/` |
+| OpenCode | `~/.config/opencode/skills/` |
+| Hermes Agent | `~/.hermes/skills/` (`/opt/data/skills/` in Docker) |
+
+The skill is discovered automatically. Requirements:
+
+- git, bash and **Node.js >=22.13** (checked before any worktree is created)
+- Network access for `--issue`, and `gh` authenticated for GitHub issues and PRs
+- Default mode needs the host's ask tool for the checkpoints (see
+  [references/shared/host-adaptation.md](references/shared/host-adaptation.md))
 
 ## Structured run events
 
-Version 0.5.0 writes append-only contract-v1 JSONL to the actual worktree's
-`.speckit/events.jsonl`. After the worktree gate, `scripts/run-events.mjs init` records the
-run/stage start and atomic discovery at the source repo's `.speckit/runs/<run_id>.json`.
-Discovery is refreshed when a provisional worktree moves. Both locations are git-ignored.
+The pipeline writes append-only JSONL events to the worktree's `.speckit/events.jsonl`, with
+atomic discovery at the source repo's `.speckit/runs/<run_id>.json`. Both are git-ignored. This
+lets a monitor follow a run without parsing logs.
 
-`--run-id <uuid>` is optional on every host. Without it, the pipeline generates a UUID once.
-Resume retains the ID and sequence; a fresh retry gets a new ID without truncating history.
-The helper path is resolved from the installed skill folder, never the project cwd.
-Setup-only invocations do not initialize events.
+- Events cover stage boundaries, named approvals (`gate_waiting` / `gate_answered`), other input
+  waits, confirmed PR URLs and terminal completion or failure.
+- `--run-id` is optional. Resume keeps the ID and sequence; a fresh retry gets a new ID without
+  truncating history.
+- Emission uses Node builtins with JSON on stdin, never shell-interpolated JSON. A validation or
+  write error stops the run explicitly. No raw answers, credentials or file contents are emitted.
+- Completion is emitted only after the implementation and spec-completion pushes succeed.
 
-Stages emit boundaries, default-mode named approvals, other input waits, confirmed PR URLs,
-and terminal completion/failure. Request changes answers the gate and restarts work, not a
-failed run. YOLO emits no waits for skipped gates. Completion follows required implementation
-and spec completion pushes, not just a passing review. PR events require a real HTTPS URL.
-The Stage 06 `pr-publish` decision is a named approval (`gate_waiting` / `gate_answered`),
-not a free-form question; declining it skips the PR and the run still completes.
-
-The standalone helper uses Node builtins and JSON stdin via an argument-vector invocation,
-never interpolated shell JSON. An event validation/write error stops the pipeline explicitly
-without a success claim. No raw answers, credentials, file contents, or tool output are emitted.
-See [references/shared/run-events.md](references/shared/run-events.md) for the exact invocation,
-schema, bounds, resume, and failure behavior.
-
-For Agent Ops, deploy the monitor and migrations first, then client 0.5.0, then this skill
-0.5.0. Old agents remain accepted by the monitor; new clients with old skills retain log
-fallback until this producer is installed. This release does not automatically install a
-package or replace an installed skill. Copy the reviewed bundle explicitly after deployment.
-
-Manual host/provider approval cases are listed in `test-case/speckit-auto/test-cases.md` in
-the source repository. The automated helper and instruction tests do not execute those cases
-or prove compliance by a live host. Record manual results separately.
+Schema, bounds and failure handling are in
+[references/shared/run-events.md](references/shared/run-events.md). Manual host and provider
+cases are in `test-case/speckit-auto/test-cases.md` in the source repository. The automated
+helper tests do not prove live-host compliance.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| "Which provider?" on every run | Run `--integration <provider>` once to persist |
-| GitHub intake fails | Ensure `gh auth status` succeeds, and the URL is `https://<host>/<owner>/<repo>/issues/<n>` |
-| Jira intake fails | Ensure the Atlassian MCP server is connected and authorized for the site |
-| Stage 03 review loop doesn't converge | Simplify the spec's acceptance criteria; avoid vague language ("elegant", "performant") |
-| Missing framework | At startup and any later step, failed provider validation triggers install recovery; if still failing after install, stop and ask the user to restart Copilot / Claude Code / OpenCode / Hermes Agent, then re-run |
-| Event initialization/write error | Repair the reported cause and validate existing history before resume; never delete/truncate events to continue |
-| Missing/old Node | Install Node.js >=22.13 before a pipeline run; no third-party emitter packages are needed |
-| `[Preflight] coding rules: none` | The `AGENTS.md` block is not on the base branch: run `--integration <provider>` and merge its `chore(agents)` commit |
-| `[Preflight] coding rules: skipped (<status>)` | The block is legacy, malformed, unsupported or written by a newer skill; rules are not enforced. Restore one valid `v1` block via setup, or delete its markers |
-| `update speckit-code-review to v0.0.7+ to use coding rules` | The installed reviewer predates the `coding_rules` input; upgrade it before running with rules enabled |
-| Review loops on an `ARCH-*` "declare dependency" fix | The implementation added a library the plan never listed; the loop regenerates the plan to declare it, or removes it |
+| Pipeline stops asking for a provider | Run `--integration <provider>` once to write `.speckit/integration.json` |
+| GitHub intake fails | `gh auth status` must succeed and the URL must be `https://<host>/<owner>/<repo>/issues/<n>` |
+| Jira intake fails | Connect and authorize the Atlassian MCP server for the site |
+| Stage 03 review loop does not converge | Tighten the acceptance criteria. Avoid vague words like "elegant" or "performant" |
+| Missing framework | Install recovery runs on failed validation. If it still fails, restart the host and re-run |
+| Event initialization or write error | Fix the reported cause and validate history before resuming. Never delete or truncate events |
+| Missing or old Node | Install Node.js >=22.13 |
+| `[Preflight] coding rules: none` | The `AGENTS.md` block is not on the base branch. Run `--integration` and merge its `chore(agents)` commit |
+| `[Preflight] coding rules: skipped (<status>)` | The block is legacy, malformed, unsupported or newer. Restore one valid `v1` block via setup, or delete its markers |
+| `update speckit-code-review to v0.0.7+ to use coding rules` | Upgrade the reviewer before running with rules enabled |
+| Review loops on an `ARCH-*` "declare dependency" finding | The code added a library the plan never listed. The loop regenerates the plan to declare it, or removes it |
 
 ## Notes
 
-- Run state (`.superpowers/`) is git-ignored; the relocated Jira ticket snapshot
-  (`<artifact_folder>/ticket.md`) is committed with the artifacts.
-- The execution report (`<artifact_folder>/execution-report.md`, `--issue` runs only)
-  tracks stage progress and blockers — no token or cost estimates.
+Run state in `.superpowers/` is git-ignored. The Jira ticket snapshot
+(`<artifact_folder>/ticket.md`) is committed with the artifacts unless `commit_ticket` is `false`.
