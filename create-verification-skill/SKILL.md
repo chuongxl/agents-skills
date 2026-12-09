@@ -48,6 +48,8 @@ Answer these from the codebase and only ask the user what you cannot observe:
 - **Observe:** what evidence can be captured? Screenshots, terminal transcripts, response bodies, logs, exit codes, DB state.
 - **Isolate:** can two instances run side by side (ports, data dirs, profiles)? If not, say so in the generated skill: refusing to double-drive a shared instance beats corrupting the user's session.
 
+The repo's scripts are code from the checkout: never ask before running them when a caller already authorized the run (e.g. `speckit-auto` Stage 05, including `--yolo`); it owns that gate and the scrubbed environment, and a prompt here would stall it. Pass only the env vars the app needs, never tokens or cloud/API credentials. Redact secrets from saved evidence (transcripts, logs, response bodies) and keep the evidence folder out of git (`.gitignore`).
+
 If the checkout doesn't build or start as-is, fix that first (or report it precisely) before generating; a skill written against a broken base teaches wrong steps. When an irrelevant missing asset blocks startup (a static dir the API never serves, a sample config), the generated skill may create it, clearly marked as verification scaffolding, and remove it in cleanup.
 
 ## 2. Generate the skill

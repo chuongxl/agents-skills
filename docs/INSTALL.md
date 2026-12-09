@@ -47,7 +47,6 @@ mid-run.
 |-------|----------|
 | `speckit-auto` | `speckit-code-review`, `create-verification-skill` (conditional — only needed if Stage 05 verification is opted into) |
 | `speckit-code-review` | — |
-| `jira-issue` | — |
 | `job-security-scan` | — |
 
 For `speckit-auto` you effectively want the speckit-related skills installed
@@ -55,14 +54,6 @@ together — `speckit-code-review` and `speckit-auto` unconditionally,
 plus `create-verification-skill` if you plan to opt into verification.
 
 ## Per-Skill Prerequisites
-
-### `jira-issue`
-
-Uses a connected Jira/Atlassian MCP server
-(https://github.com/atlassian/atlassian-mcp-server) when available; otherwise `.env`
-credentials (`JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN`). Optionally add
-`JIRA_DEFAULT_PROJECT` so a create request that doesn't name a project isn't
-asked for one.
 
 ### `job-security-scan`
 

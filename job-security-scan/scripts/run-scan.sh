@@ -493,9 +493,10 @@ run_trufflehog() {
   fi
   trufflehog git "file://$path" \
     --json --no-update ${verify_args[@]+"${verify_args[@]}"} \
-    2>/dev/null | grep -v "^$" > "$out" || true
-  # TruffleHog has no redact flag: drop the secret values before the raw file stays in the run folder.
-  python3 -I "$SKILL_DIR/scripts/lib/sanitize.py" trufflehog "$out" >/dev/null 2>&1 || : > "$out"
+    2>/dev/null | grep -v "^$" > "$out.raw" || true
+  # TruffleHog has no redact flag: drop the secret values; the unsanitized file is never kept as $out.
+  python3 -I "$SKILL_DIR/scripts/lib/sanitize.py" trufflehog "$out.raw" >/dev/null 2>&1 \
+    && mv -f "$out.raw" "$out" || { rm -f "$out.raw"; : > "$out"; }
 
   local count verified
   # Use wc for total line count and tolerate grep's non-zero exit on zero matches.

@@ -59,7 +59,8 @@ repo:
    scope when there is no spec or plan. A changed path not accounted for is surfaced, not staged
    (default mode: ask; `--yolo`: stop with the paths quoted).
 4. When `gitleaks` is installed, run `gitleaks protect --staged --redact --no-banner`; a finding
-   stops the commit with the file and line only, never the value.
+   stops the commit with the file and line only, never the value. A missing `gitleaks` never
+   blocks: `--yolo` notes "secret scan: skipped" in the report and PR body.
 
 ## With Submodules
 
@@ -83,7 +84,7 @@ identified in "With Submodules" above:
    for the parent repo.
 2. `git pull --rebase origin <branch>` — if the remote branch does not exist yet, continue to push
    (new branch path). On conflicts: resolve, `git add <files>`, `git rebase --continue`, repeat; if
-   unresolvable, stop and report.
+   unresolvable, stop and report. In `--yolo`, never auto-resolve: `git rebase --abort` and stop.
 3. Push: first push `git push -u origin <branch>`; subsequent `git push origin <branch>`.
 4. Push failure → stop and report the exact error.
 
