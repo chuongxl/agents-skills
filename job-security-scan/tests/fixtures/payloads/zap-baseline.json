@@ -1,0 +1,123 @@
+{
+  "site": [
+    {
+      "name": "http://app.local",
+      "alerts": [
+        {
+          "pluginId": "10010",
+          "alert": "SQL Injection",
+          "riskcode": "3",
+          "confidence": "High",
+          "description": "Possible SQL injection was detected on user lookup.",
+          "solution": "Use parameterized queries.",
+          "cweid": "89",
+          "wascid": "19",
+          "instances": [
+            {
+              "method": "GET",
+              "uri": "http://app.local/api/users/123?token=Bearer%20secret-value",
+              "param": "id",
+              "evidence": "Database error near token=Bearer secret-value and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "method": "GET",
+              "uri": "http://app.local/api/users/456?token=Bearer%20secret-value",
+              "param": "id",
+              "evidence": "Second error with token=Bearer secret-value"
+            }
+          ]
+        },
+        {
+          "pluginId": "10011",
+          "alert": "Missing anti-CSRF token",
+          "riskcode": "2",
+          "confidence": "Medium",
+          "description": "Form post missing anti-CSRF token.",
+          "solution": "Add anti-CSRF token validation.",
+          "cweid": "352",
+          "wascid": "9",
+          "instances": [
+            {
+              "method": "POST",
+              "uri": "https://app.local/api/orders/123e4567-e89b-12d3-a456-426614174000/confirm?ref=abc",
+              "param": "csrf",
+              "evidence": "csrf token missing"
+            }
+          ]
+        },
+        {
+          "pluginId": "10012",
+          "alert": "Insecure object reference",
+          "riskcode": "1",
+          "confidence": "High",
+          "description": "Predictable object identifier.",
+          "solution": "Use unguessable object references.",
+          "cweid": "639",
+          "wascid": "22",
+          "instances": [
+            {
+              "method": "GET",
+              "uri": "https://app.local/api/download/abcdefabcdefabcdefabcdefabcdefab/file?debug=true",
+              "param": "doc",
+              "evidence": "id was accepted"
+            }
+          ]
+        },
+        {
+          "pluginId": "10013",
+          "alert": "Banner info leak",
+          "riskcode": "0",
+          "confidence": "Medium",
+          "description": "Server banner is exposed.",
+          "solution": "Suppress server banner.",
+          "cweid": "200",
+          "wascid": "13",
+          "instances": [
+            {
+              "method": "GET",
+              "uri": "https://app.local/info?x=1",
+              "param": "",
+              "evidence": "Server: example"
+            }
+          ]
+        },
+        {
+          "pluginId": "10014",
+          "alert": "Low confidence SSRF",
+          "riskcode": "3",
+          "confidence": "Low",
+          "description": "Potential SSRF.",
+          "solution": "Restrict outbound requests.",
+          "cweid": "918",
+          "wascid": "34",
+          "instances": [
+            {
+              "method": "GET",
+              "uri": "https://app.local/proxy/789",
+              "param": "target",
+              "evidence": "response changed"
+            }
+          ]
+        },
+        {
+          "pluginId": "10015",
+          "alert": "False positive sample",
+          "riskcode": "3",
+          "confidence": "False Positive",
+          "description": "Should be filtered.",
+          "solution": "Ignore.",
+          "cweid": "0",
+          "wascid": "0",
+          "instances": [
+            {
+              "method": "GET",
+              "uri": "https://app.local/ignore/1",
+              "param": "p",
+              "evidence": "ignore me"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

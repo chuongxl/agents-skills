@@ -112,8 +112,15 @@ def validate(doc):
             err("%s: severity must be one of %s" % (where, ", ".join(SEVERITIES)))
         if f.get("change") not in CHANGES:
             err("%s: change must be one of %s" % (where, ", ".join(CHANGES)))
-        if f.get("line") is not None and (not isinstance(f["line"], int) or f["line"] < 1):
-            err("%s: line must be a positive integer or null" % where)
+        if f.get("line") is not None:
+            if not isinstance(f["line"], int):
+                err("%s: line must be an integer or null" % where)
+            elif f["line"] < 0:
+                err("%s: line must be 0 or greater" % where)
+            elif f["line"] == 0 and f.get("type") != "dast":
+                err("%s: line 0 is only valid for dast findings" % where)
+            elif f["line"] < 1 and f.get("type") != "dast":
+                err("%s: line must be a positive integer or null" % where)
         if f.get("type") == "secret" and f.get("code"):
             err("%s: a secret finding must not carry a code excerpt" % where)
         for e in validate_verdict(f.get("verdict"), f.get("verified_severity"), f.get("verdict_detail"), where):
