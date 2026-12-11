@@ -141,6 +141,12 @@ def _order(f):
             f.get("repo") or "", f.get("file") or "", f.get("line") or 0, f["fingerprint"])
 
 
+def _queue_code(f):
+    if f.get("type") == "secret":
+        return ""
+    return redact(str(f.get("code") or ""))
+
+
 def cmd_queue(run_dir, limit=DEFAULT_LIMIT, repos=None, grouping=True):
     doc = load_run(run_dir)
     run = doc.get("run") or {}
@@ -168,8 +174,7 @@ def cmd_queue(run_dir, limit=DEFAULT_LIMIT, repos=None, grouping=True):
         for members in selected[start:start + BATCH_SIZE]:
             f = members[0]
             item = dict((k, f.get(k)) for k in QUEUE_KEYS)
-            if f.get("type") == "secret":
-                item["code"] = ""
+            item["code"] = _queue_code(f)
             item["context"] = context_for(f, run)
             if len(members) > 1:
                 item["group"] = {
@@ -177,7 +182,7 @@ def cmd_queue(run_dir, limit=DEFAULT_LIMIT, repos=None, grouping=True):
                     "fingerprints": [m["fingerprint"] for m in members],
                     "scanners": sorted(set(m["scanner"] for m in members)),
                     "locations": [{"fingerprint": m["fingerprint"], "file": m.get("file"), "line": m.get("line"),
-                                   "scanner": m["scanner"], "http": m.get("http"), "code": m.get("code")}
+                                   "scanner": m["scanner"], "http": m.get("http"), "code": _queue_code(m)}
                                   for m in members[:MAX_GROUP_LOCATIONS]],
                     "locations_omitted": max(0, len(members) - MAX_GROUP_LOCATIONS)}
             items.append(item)

@@ -1340,10 +1340,15 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(sorted(item["rule_id"] for item in deep), ["ZAP-10010", "ZAP-10011"])
 
     def test_queue_groups_passive_dast_and_keeps_all_routes_params_and_evidence(self):
+        import sanitize
+
         findings = [
-            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/users/{num}", "id", "Missing header for user lookup"),
-            self.dast("MEDIUM", "ZAP-10015", "POST", "/api/orders/{uuid}", "orderId", "Missing header for order update"),
-            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/invoices/{num}", "invoiceId", "Missing header for invoice list"),
+            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/users/{num}", "id",
+                      "Missing header for user lookup token=Bearer secret-token-12345678"),
+            self.dast("MEDIUM", "ZAP-10015", "POST", "/api/orders/{uuid}", "orderId",
+                      "Missing header for order update key=abc12345678901234567890123456789012345"),
+            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/invoices/{num}", "invoiceId",
+                      "Missing header for invoice list ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"),
         ]
         run_dir = self.make_run("deep", findings, "security-run-grouped")
         queued = self.queue(run_dir)
@@ -1357,7 +1362,13 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(len(locations), 3)
         self.assertEqual(sorted((loc["http"]["path"], loc["http"]["param"]) for loc in locations),
                          sorted((f["http"]["path"], f["http"]["param"]) for f in findings))
-        self.assertEqual(sorted(loc["code"] for loc in locations), sorted(f["code"] for f in findings))
+        self.assertIn(item["code"], [sanitize.redact(f["code"]) for f in findings])
+        self.assertEqual(sorted(loc["code"] for loc in locations),
+                         sorted(sanitize.redact(f["code"]) for f in findings))
+        queue_text = json.dumps(item)
+        self.assertNotIn("secret-token-12345678", queue_text)
+        self.assertNotIn("abc12345678901234567890123456789012345", queue_text)
+        self.assertNotIn("ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456", queue_text)
 
 
 if __name__ == "__main__":
