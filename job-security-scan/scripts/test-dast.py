@@ -1117,8 +1117,10 @@ class ParserTests(unittest.TestCase):
         rows = self.parse(self.fixture)
         sql = [r for r in rows if r["rule_id"] == "ZAP-10010"][0]
         self.assertLessEqual(len(sql["code"]), 120)
-        self.assertIn("...", sql["code"])
+        self.assertEqual(sql["code"], "Database error near token=*** and ***")
         self.assertNotIn("Bearer secret-value", sql["code"])
+        self.assertNotIn("Possible SQL injection was detected on user lookup.", sql["code"])
+        self.assertNotIn("Use parameterized queries.", sql["code"])
 
     def test_dast_fingerprint_ignores_evidence_text(self):
         base = json.loads(json.dumps(self.fixture))
