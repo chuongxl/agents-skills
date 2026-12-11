@@ -17,7 +17,9 @@ from the scanned repository, and never contacts a network service.
    have a verdict (also verdicts carried over from the previous run for unchanged code) are not queued again.
    Findings with one root cause in one repo become **one item**: dependency findings by advisory id + package +
    installed version (every lockfile and scanner that reports it), misconfigurations by scanner + rule (every
-   file). The item lists all members under `group`. Items are ordered most severe first (new before unchanged)
+   file), and DAST findings by repo + rule id (for example repeated passive header/cookie findings across routes).
+   The item lists all members under `group`, including each member's route metadata and sanitized evidence.
+   Items are ordered most severe first (new before unchanged)
    and capped at the **budget: `--limit 25` by default**; the `summary` in `queue-index.json` and the printed
    line say how many items and findings stay pending. Options: `--limit N`, `--all` (no cap), `--repo NAME`
    (repeatable, e.g. to work through a large multi-repo scan one repo at a time), `--no-group` (one item per
@@ -68,6 +70,7 @@ Check, in order:
 2. Reachability: is the code shipped and reachable from a lower-trust input (HTTP request, CLI
    argument, message, file, dependency install), or is it a test, fixture, example, docs,
    dead code or a dev-only dependency?
+   For DAST routes, trace the normalized method/path through handler routing and middleware using source only.
 3. Controls: name the strongest validation, authorisation, escaping, framework or configuration
    control on the path. Does it already prevent the issue?
 4. For dependency findings: is the vulnerable function or package feature actually used, and is
@@ -77,6 +80,8 @@ Check, in order:
 6. If the item has a "group", your verdict is recorded for every listed location. Give a verdict
    only if it holds for all of them; if the locations differ, answer "needs_validation" and name
    which locations differ in the blocker.
+   If a conclusion depends on ingress/CDN/edge behavior or deployment config not visible in source, answer
+   "needs_validation" and name that blocker.
 
 Decide:
 - "confirmed"        the issue is real and reachable; give evidence, likelihood, impact, severity.

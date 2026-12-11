@@ -69,7 +69,7 @@ MAX_INDEX_BYTES = 64 * 1024 * 1024
 MAX_RECORD_BYTES = 64 * 1024
 FINGERPRINT = re.compile(r"^[0-9a-f]{16}$")
 QUEUE_KEYS = ("fingerprint", "repo", "scanner", "type", "severity", "file", "line", "code", "package",
-              "installed_version", "fixed_version", "rule_id", "title", "description", "url")
+              "installed_version", "fixed_version", "rule_id", "title", "description", "url", "http")
 
 
 def fail(msg):
@@ -129,6 +129,8 @@ def group_key(f, grouping=True):
     """Findings sharing a key have one root cause in one repo and get one verifier and one verdict."""
     if grouping and f.get("type") in report_model.DEPENDENCY_TYPES and f.get("rule_id") and f.get("package"):
         return ("dependency", f["repo"], f["rule_id"], f["package"], f.get("installed_version") or "")
+    if grouping and f.get("type") == "dast" and f.get("rule_id"):
+        return ("dast", f["repo"], f["rule_id"])
     if grouping and f.get("type") == "misconfig" and f.get("rule_id"):
         return ("misconfig", f["repo"], f["scanner"], f["rule_id"])
     return ("finding", f["fingerprint"])
@@ -174,7 +176,8 @@ def cmd_queue(run_dir, limit=DEFAULT_LIMIT, repos=None, grouping=True):
                     "size": len(members),
                     "fingerprints": [m["fingerprint"] for m in members],
                     "scanners": sorted(set(m["scanner"] for m in members)),
-                    "locations": [{"file": m.get("file"), "line": m.get("line"), "scanner": m["scanner"]}
+                    "locations": [{"fingerprint": m["fingerprint"], "file": m.get("file"), "line": m.get("line"),
+                                   "scanner": m["scanner"], "http": m.get("http"), "code": m.get("code")}
                                   for m in members[:MAX_GROUP_LOCATIONS]],
                     "locations_omitted": max(0, len(members) - MAX_GROUP_LOCATIONS)}
             items.append(item)

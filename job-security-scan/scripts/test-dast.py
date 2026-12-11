@@ -12,10 +12,12 @@ import unittest
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL_DIR / "scripts" / "lib"))
 PARSE_CONFIG = SKILL_DIR / "scripts" / "parse-config.py"
 DAST_PREFLIGHT = SKILL_DIR / "scripts" / "dast-preflight.py"
 DAST_ZAP_RUNNER = SKILL_DIR / "scripts" / "dast-zap-runner.py"
 RUN_SCAN = SKILL_DIR / "scripts" / "run-scan.sh"
+TRIAGE = SKILL_DIR / "scripts" / "triage.py"
 DAST_FIXTURES = SKILL_DIR / "tests" / "fixtures" / "dast"
 
 
@@ -1242,6 +1244,120 @@ class ParserTests(unittest.TestCase):
         finding = [f for f in self.parse(self.fixture) if f["rule_id"] == "ZAP-10010"][0]
         doc = self.report_model.build_document([finding], self._dast_meta())
         self.assertEqual(self.report_schema.validate(doc), [])
+
+
+class VerificationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import report_model
+        import report_store
+        cls.report_model = report_model
+        cls.report_store = report_store
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.ws = self.tmp / "ws"
+        self.ws.mkdir()
+
+    def dast(self, severity, rule_id, method, path, param, code):
+        return {
+            "repo": "svc",
+            "scanner": "zap",
+            "type": "dast",
+            "severity": severity,
+            "file": "%s %s" % (method, path),
+            "line": 0,
+            "code": code,
+            "package": "",
+            "installed_version": "",
+            "fixed_version": "",
+            "rule_id": rule_id,
+            "title": rule_id,
+            "description": "",
+            "url": "",
+            "http": {
+                "method": method,
+                "path": path,
+                "param": param,
+                "cwe": 693,
+                "wasc": 15,
+                "instance_count": 1,
+            },
+        }
+
+    def make_run(self, profile, findings, name):
+        run_dir = self.ws / name
+        meta = {
+            "team": "t",
+            "org": "o",
+            "config": "repository.md",
+            "run_dir": str(run_dir),
+            "scanners": ["zap"],
+            "repos": ["svc"],
+            "skipped": [],
+            "generated_at": "2026-12-11T00:00:00Z",
+            "profile": profile,
+            "since": None,
+            "coverage": {"svc": {"zap": "baseline"}},
+        }
+        doc = self.report_model.build_document(findings, meta)
+        self.report_store.save(doc, run_dir)
+        return run_dir
+
+    def queue(self, run_dir):
+        result = subprocess.run(
+            [sys.executable, "-I", str(TRIAGE), "queue", str(run_dir), "--all"],
+            capture_output=True,
+            text=True,
+            cwd=str(self.tmp),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        index = json.loads((run_dir / "triage" / "queue-index.json").read_text())
+        by_batch = {}
+        for entry in index["items"]:
+            by_batch.setdefault(entry["batch"], []).append(entry["fingerprint"])
+        items = []
+        for batch, fps in sorted(by_batch.items()):
+            batch_items = {
+                item["fingerprint"]: item
+                for item in json.loads((run_dir / "triage" / batch).read_text())["items"]
+            }
+            items.extend(batch_items[fp] for fp in fps)
+        return items
+
+    def test_queue_keeps_http_and_profile_thresholds_for_dast(self):
+        findings = [
+            self.dast("HIGH", "ZAP-10010", "GET", "/api/users/{num}", "id", "DB error token=***"),
+            self.dast("MEDIUM", "ZAP-10011", "POST", "/api/orders/{uuid}/confirm", "orderId", "Validation failed"),
+            self.dast("LOW", "ZAP-10012", "GET", "/api/debug", "", "debug stack trace"),
+        ]
+        standard = self.queue(self.make_run("standard", findings, "security-run-std"))
+        self.assertEqual([item["rule_id"] for item in standard], ["ZAP-10010"])
+        self.assertEqual(standard[0].get("http"), findings[0]["http"])
+
+        deep = self.queue(self.make_run("deep", findings, "security-run-deep"))
+        self.assertEqual(sorted(item["rule_id"] for item in deep), ["ZAP-10010", "ZAP-10011"])
+
+    def test_queue_groups_passive_dast_and_keeps_all_routes_params_and_evidence(self):
+        findings = [
+            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/users/{num}", "id", "Missing header for user lookup"),
+            self.dast("MEDIUM", "ZAP-10015", "POST", "/api/orders/{uuid}", "orderId", "Missing header for order update"),
+            self.dast("MEDIUM", "ZAP-10015", "GET", "/api/invoices/{num}", "invoiceId", "Missing header for invoice list"),
+        ]
+        run_dir = self.make_run("deep", findings, "security-run-grouped")
+        queued = self.queue(run_dir)
+        self.assertEqual(len(queued), 1)
+        item = queued[0]
+        self.assertEqual(item["rule_id"], "ZAP-10015")
+        self.assertEqual(item.get("group", {}).get("size"), 3)
+        expected = sorted(f["fingerprint"] for f in self.report_store.load_full(run_dir)["findings"])
+        self.assertEqual(sorted(item["group"]["fingerprints"]), expected)
+        locations = item["group"]["locations"]
+        self.assertEqual(len(locations), 3)
+        self.assertEqual(sorted((loc["http"]["path"], loc["http"]["param"]) for loc in locations),
+                         sorted((f["http"]["path"], f["http"]["param"]) for f in findings))
+        self.assertEqual(sorted(loc["code"] for loc in locations), sorted(f["code"] for f in findings))
 
 
 if __name__ == "__main__":
