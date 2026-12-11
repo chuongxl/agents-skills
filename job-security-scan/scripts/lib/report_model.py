@@ -28,7 +28,7 @@ VERDICT_KEYS = ("fingerprint", "change", "verdict", "verified_severity", "verdic
 # raw output file -> scanner name, used to know which scanners actually ran for a repo
 RAW_FILES = {"gitleaks.json": "gitleaks", "trivy.json": "trivy", "semgrep.json": "semgrep",
              "hadolint.txt": "hadolint", "osv.json": "osv", "osv-sbom.json": "osv", "advisories.json": "advisory",
-             "trufflehog.json": "trufflehog"}
+             "trufflehog.json": "trufflehog", "zap.json": "zap"}
 # the deep audit is a scanner only when its results validated (see audit_report.load); its coverage mode is
 # "audit:<profile>" so a quick audit never marks findings of a deep audit as fixed
 AUDIT_SCANNER = "audit"
@@ -226,6 +226,8 @@ def build_document(findings, meta, previous=None):
         doc["baseline"] = baseline
     if meta.get("audit"):
         doc["audit"] = meta["audit"]
+    if meta.get("dast"):
+        doc["run"]["dast"] = meta["dast"]
     if meta.get("source_refs"):
         doc["run"]["source_refs"] = meta["source_refs"]
     return doc

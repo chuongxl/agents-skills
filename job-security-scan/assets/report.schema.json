@@ -96,6 +96,12 @@
           "additionalProperties": {
             "type": "object"
           }
+        },
+        "dast": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/dast_row"
+          }
         }
       }
     },
@@ -805,6 +811,12 @@
               "additionalProperties": {
                 "type": "object"
               }
+            },
+            "dast": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/dast_row"
+              }
             }
           }
         },
@@ -864,6 +876,51 @@
                 "additionalProperties": {
                   "type": "integer"
                 }
+              },
+              "dast_row": {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "service",
+                  "port",
+                  "duration_seconds",
+                  "urls_crawled",
+                  "auth_used",
+                  "status"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string"
+                  },
+                  "service": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "duration_seconds": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "urls_crawled": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "auth_used": {
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "artifact": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
               },
               "needs_validation": {
                 "type": "array",

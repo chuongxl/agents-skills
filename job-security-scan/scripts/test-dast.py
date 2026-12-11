@@ -1044,6 +1044,101 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
                 self.assertNotIn("Bearer secret-value", path.read_text(errors="ignore"))
 
 
+class ReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        gen_spec = importlib.util.spec_from_file_location("generate_report", str(SKILL_DIR / "scripts" / "generate-report.py"))
+        cls.generate_report = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(cls.generate_report)
+        import report_model
+        cls.report_model = report_model
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.results = self.tmp / "results"
+
+    def write_dast_meta(self, repo, status, mode="baseline", reason=None, with_zap=False):
+        out = self.results / repo
+        out.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "mode": mode,
+            "service": "app",
+            "port": 8080,
+            "started_at": "2026-12-11T00:00:00Z",
+            "ended_at": "2026-12-11T00:00:06Z",
+            "urls_crawled": 7 if status == "completed" else 0,
+            "auth_used": status == "completed",
+            "status": status,
+        }
+        if reason:
+            payload["reason"] = reason
+        (out / "dast-meta.json").write_text(json.dumps(payload))
+        if with_zap:
+            (out / "zap.json").write_text('{"site":[]}')
+            (out / "zap.html").write_text("<html>zap</html>\n")
+
+    def test_scanner_coverage_uses_completed_dast_meta_only(self):
+        status_repos = {
+            "svc-not-configured": ("not configured", "baseline"),
+            "svc-opt-in": ("opt-in required", "baseline"),
+            "svc-docker-missing": ("docker missing", "baseline"),
+            "svc-unsafe": ("unsafe compose", "baseline"),
+            "svc-not-ready": ("app not ready", "baseline"),
+            "svc-scanner-error": ("scanner error", "baseline"),
+            "svc-not-scanned": ("not scanned", "baseline"),
+            "svc-completed-baseline": ("completed", "baseline"),
+            "svc-completed-full": ("completed", "full"),
+            "svc-completed-api": ("completed", "api"),
+        }
+        for repo, (status, mode) in status_repos.items():
+            self.write_dast_meta(repo, status=status, mode=mode, reason="x", with_zap=True)
+
+        coverage = self.generate_report.scanner_coverage(str(self.results), sorted(status_repos), profile="standard")
+        for repo, (status, mode) in status_repos.items():
+            if status == "completed":
+                self.assertEqual(coverage[repo].get("zap"), mode)
+            else:
+                self.assertNotIn("zap", coverage[repo], (repo, coverage[repo]))
+
+    def test_non_completed_dast_does_not_mark_previous_zap_finding_fixed(self):
+        repo = "svc"
+        self.write_dast_meta(repo, status="app not ready", mode="full", reason="readiness probe timed out", with_zap=True)
+        coverage = self.generate_report.scanner_coverage(str(self.results), [repo], profile="deep")
+        previous_meta = {
+            "team": "t",
+            "org": "o",
+            "config": "repository.md",
+            "run_dir": str(self.tmp / "security-run-prev"),
+            "scanners": ["zap"],
+            "repos": [repo],
+            "skipped": [],
+            "generated_at": "2026-12-11T00:00:00Z",
+            "coverage": {repo: {"zap": "full"}},
+        }
+        previous_finding = {
+            "repo": repo,
+            "scanner": "zap",
+            "type": "dast",
+            "severity": "HIGH",
+            "file": "GET /api/users/{num}",
+            "line": 0,
+            "code": "",
+            "package": "",
+            "installed_version": "",
+            "fixed_version": "",
+            "rule_id": "ZAP-10010",
+            "title": "SQL Injection",
+            "description": "",
+            "url": "",
+            "http": {"method": "GET", "path": "/api/users/{num}", "param": "id", "cwe": 89, "wasc": 19, "instance_count": 1},
+        }
+        previous = self.report_model.build_document([previous_finding], previous_meta)
+        current_meta = dict(previous_meta, run_dir=str(self.tmp / "security-run-now"), coverage=coverage)
+        doc = self.report_model.build_document([], current_meta, previous=previous)
+        self.assertEqual(doc["fixed"], [])
+
+
 class ParserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

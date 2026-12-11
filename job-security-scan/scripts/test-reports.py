@@ -247,6 +247,37 @@ class FormatTests(unittest.TestCase):
         self.assertIn("No findings", md)
         self.assertEqual(self.rf.build_json([], META)["counts"]["CRITICAL"], 0)
 
+    def test_dast_run_status_renders_in_markdown_and_json(self):
+        dast = {
+            "api": {
+                "mode": "full",
+                "service": "app",
+                "port": 8080,
+                "duration_seconds": 6,
+                "urls_crawled": 7,
+                "auth_used": True,
+                "status": "completed",
+                "artifact": "api/zap.html",
+            },
+            "web": {
+                "mode": "baseline",
+                "service": "web",
+                "port": 8081,
+                "duration_seconds": 0,
+                "urls_crawled": 0,
+                "auth_used": False,
+                "status": "app not ready",
+                "reason": "readiness probe timed out",
+            },
+        }
+        doc = self.rf.build_json(rows(), dict(META, run_dir="/w/security-run-20261102-153600", dast=dast))
+        self.assertEqual(doc["run"]["dast"], dast)
+        md = self.rf.render_markdown(doc)
+        self.assertIn("## Dynamic scan (ZAP)", md)
+        self.assertIn("[api/zap.html](api/zap.html)", md)
+        self.assertIn("app not ready", md)
+        self.assertIn("readiness probe timed out", md)
+
 
 class GenerateTests(TempDirCase):
     def test_out_dir_writes_three_files(self):
@@ -325,6 +356,33 @@ class GenerateTests(TempDirCase):
                             str(self.tmp / "missing.md"), "--out-dir", str(self.tmp / "o")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertNotEqual(r.returncode, 0)
+
+    def test_generate_loads_dast_status_and_renders_html_runinfo(self):
+        run = self.tmp / "run"
+        (run / "api").mkdir(parents=True)
+        (run / "api" / "dast-meta.json").write_text(json.dumps({
+            "mode": "baseline",
+            "service": "app",
+            "port": 8080,
+            "started_at": "2026-12-11T00:00:00Z",
+            "ended_at": "2026-12-11T00:00:06Z",
+            "urls_crawled": 7,
+            "auth_used": True,
+            "status": "completed",
+        }))
+        (run / "api" / "zap.json").write_text('{"site":[]}')
+        (run / "api" / "zap.html").write_text("<html>ok</html>")
+        cfg = self.put("repository.md", "---\nteam: acme\norg: acme-org\n---\n")
+        r = subprocess.run([sys.executable, "-I", str(GENERATE), "--results-dir", str(run), "--config", str(cfg),
+                            "--out-dir", str(run), "--workspace", str(self.tmp)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        doc = load_doc(run)
+        self.assertEqual(doc["run"]["dast"]["api"]["artifact"], "api/zap.html")
+        self.assertEqual(doc["run"]["coverage"]["api"]["zap"], "baseline")
+        page = (run / "security-report.html").read_text()
+        self.assertIn("Dynamic scan (ZAP)", page)
+        self.assertIn("api/zap.html", page)
 
 
 def run_dirs(root):
