@@ -167,6 +167,27 @@ request.setTimeout(3000, () => {
 '
 }
 
+assert_text_absent() {
+  local needle="$1"
+  shift
+  python3 -I - "$needle" "$@" <<'PY'
+import sys
+from pathlib import Path
+
+needle = sys.argv[1].encode()
+found = []
+for raw in sys.argv[2:]:
+    path = Path(raw)
+    paths = [path] if path.is_file() else (item for item in path.rglob("*") if item.is_file())
+    for item in paths:
+        if needle in item.read_bytes():
+            found.append(str(item))
+if found:
+    print("credential found in: %s" % ", ".join(found[:10]))
+    raise SystemExit(1)
+PY
+}
+
 echo
 echo "== optional Docker DAST scan"
 if ! command -v docker >/dev/null 2>&1; then
@@ -212,6 +233,8 @@ raise SystemExit(0 if metadata.get("status") == "completed" else 1)
 PY
   check "DAST run wrote ZAP JSON"              test -s "$DAST_RUN/audit-demo/zap.json"
   check "DAST run wrote ZAP HTML"              test -s "$DAST_RUN/audit-demo/zap.html"
+  check "DAST redacted auth from persisted output" \
+    assert_text_absent 'Bearer token-alice' "$WORK/dast.log" "$DAST_RUN"
   check "DAST report validates (schema v3)"    python3 -I "$SKILL_DIR/scripts/validate-report.py" "$DAST_RUN/security-report.json"
 fi
 
