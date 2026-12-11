@@ -7,6 +7,7 @@ No network, no scanner binaries. Stdlib only; Python 3.8+.
 """
 
 import copy
+import importlib.util
 import json
 import os
 import shutil
@@ -57,6 +58,29 @@ def finding(**kw):
 def run(*args, **kw):
     return subprocess.run([sys.executable, "-I"] + [str(a) for a in args], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, universal_newlines=True, **kw)
+
+
+class DastQueueUnitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("triage_module", str(TRIAGE))
+        cls.triage = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.triage)
+
+    def test_queue_keys_include_http(self):
+        self.assertIn("http", self.triage.QUEUE_KEYS)
+
+    def test_group_key_groups_dast_by_repo_and_rule(self):
+        a = {"type": "dast", "repo": "api", "rule_id": "ZAP-10015", "fingerprint": "a" * 16,
+             "http": {"method": "GET", "path": "/a", "param": "id"}}
+        b = dict(a, fingerprint="b" * 16, http={"method": "GET", "path": "/b", "param": "id"})
+        self.assertEqual(self.triage.group_key(a), self.triage.group_key(b))
+
+    def test_group_key_keeps_non_dast_behavior(self):
+        cfg_a = {"type": "misconfig", "repo": "api", "scanner": "trivy", "rule_id": "KSV-0012",
+                 "fingerprint": "1" * 16}
+        cfg_b = dict(cfg_a, scanner="semgrep", fingerprint="2" * 16)
+        self.assertNotEqual(self.triage.group_key(cfg_a), self.triage.group_key(cfg_b))
 
 
 class FingerprintTests(unittest.TestCase):
