@@ -140,8 +140,11 @@ PHASE 2 — Code review loop
   R2c — Project checks gate (after a review `pass`, both modes, no questions). Run the repo's
        own checks for every touched workspace, best-effort detected from its manifests: test,
        lint, typecheck, build (e.g. `package.json` scripts, `Makefile` targets, `go test ./...`,
-       `mvn -q test`, `pytest`). Record per check `{name, command, result}` in run state as
-       `checks`. No detectable checks → record `checks: none detected` and exit.
+       `mvn -q test`, `pytest`), **plus every git hook check** (husky, pre-commit, lefthook,
+       lint-staged, pre-push) per [../shared/git-hooks.md](../shared/git-hooks.md), so a hook
+       that would reject the commit or push fails here, not at Stage 04. Record per check
+       `{name, command, result}` in run state as `checks`. No detectable checks → record
+       `checks: none detected` and exit.
        IF all pass → EXIT STAGE 03 → load stage-04-finish.md immediately in the same turn
                      (default mode: Stage 04 human review; --yolo: YOLO auto-commit path)
        IF any fail → treat each failure as a CODE-*/TEST-* fix (R4 input, ONLY-code route), go to

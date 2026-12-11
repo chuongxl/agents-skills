@@ -72,7 +72,9 @@ earlier.
 
 ## Without Submodules
 
-Staging Safety Check → `git add -- <paths>` → `git commit -m "<message>"`.
+Staging Safety Check → `git add -- <paths>` → `git commit -m "<message>"`. A commit rejected by a
+hook (pre-commit, commit-msg) runs the Hook Failure Loop in [git-hooks.md](git-hooks.md) instead of
+failing; the same applies to every submodule and PR-fix commit.
 
 ## Branch Sync + Push (Required)
 
@@ -86,7 +88,9 @@ identified in "With Submodules" above:
    (new branch path). On conflicts: resolve, `git add <files>`, `git rebase --continue`, repeat; if
    unresolvable, stop and report. In `--yolo`, never auto-resolve: `git rebase --abort` and stop.
 3. Push: first push `git push -u origin <branch>`; subsequent `git push origin <branch>`.
-4. Push failure → stop and report the exact error.
+4. Push failure → if the output is git hook output (pre-push, husky, lefthook), run the Hook
+   Failure Loop in [git-hooks.md](git-hooks.md) and retry from step 2; any other push failure →
+   stop and report the exact error.
 
 Repos with no submodules just run steps 2-4 once, against the parent repo — this is the original,
 unchanged single-repo behavior.
@@ -98,7 +102,8 @@ every affected submodule, its own remote branch too).
 
 Report resulting commits (hash + subject) and the pushed branch. If nothing needed committing,
 report the Stage 03 commits instead — never report "no commit" as a failure. A failed commit that
-was actually needed, a failed push, or an unresolved rebase is a failure for the stage; a skipped
+was actually needed, a failed push, or an unresolved rebase is a failure for the stage — once the Hook Failure Loop has
+exhausted its circuit breaker, or the failure was not hook output; a skipped
 commit on an already-clean tree is not.
 For an initialized run, emit `run_failed` with `reason.code: "git_error"` and a composed bounded
 summary before this hard stop, using the shared JSON stdin invocation. Return that terminal

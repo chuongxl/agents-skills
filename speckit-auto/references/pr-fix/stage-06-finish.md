@@ -15,7 +15,9 @@ the API head, and require it to be an ancestor of local HEAD. If it is not, stop
 do not overwrite remote work. Push `HEAD` to `refs/heads/<pr_head_branch>` at the authenticated
 resolved head-repository URL using an ordinary non-force push, then fetch again and verify its
 SHA equals local HEAD, including a no-change run. A concurrent update or rejected push is a
-terminal `git_error`, never a success. Use argument-vector commands and do not print authenticated
+terminal `git_error`, never a success. A push rejected by a pre-push hook is not: run the Hook
+Failure Loop in [../shared/git-hooks.md](../shared/git-hooks.md) (commit with `--only` run-owned paths), re-run the
+head verification above, then push again. Use argument-vector commands and do not print authenticated
 URLs or credentials. On failure emit `run_failed` as directed by shared/commit.md and do not emit
 completion.
 
