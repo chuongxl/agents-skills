@@ -285,6 +285,76 @@ jobs:
 
 ---
 
+## Optional DAST job
+
+DAST runs target repository code, so keep it out of fork pull requests and use disposable application data.
+It requires Docker and Docker Compose 2.24.4 or newer. The example below runs only for pushes and manual
+dispatches. Add it after the scanner jobs when the repository has a `repos[].dast` block:
+
+```yaml
+  dast-scan:
+    name: "OWASP ZAP DAST - ${{ github.repository }}"
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ fromJson(vars.CI_RUNNER || '["ubuntu-latest"]') }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .trusted
+          sparse-checkout: .github/skills/job-security-scan
+          persist-credentials: false
+
+      - name: Check Docker Compose
+        run: |
+          docker compose version
+          python3 - <<'PY'
+          import re
+          import subprocess
+          version = subprocess.check_output(
+              ["docker", "compose", "version", "--short"], text=True
+          )
+          parts = [int(value) for value in re.findall(r"\d+", version)[:3]]
+          raise SystemExit(0 if tuple((parts + [0, 0, 0])[:3]) >= (2, 24, 4) else 1)
+          PY
+
+      - name: Run local DAST
+        env:
+          JOB_SECURITY_SCAN_DAST: "1"
+          JOB_SECURITY_SCAN_DAST_AUTH_HEADER: ${{ secrets.DAST_AUTH_HEADER }}
+          JOB_SECURITY_SCAN_DAST_AUTH_VALUE: ${{ secrets.DAST_AUTH_VALUE }}
+        run: bash ${{ env.SKILL_DIR }}/scripts/run-scan.sh --config "${{ env.CONFIG }}" --scanner dast
+
+      - name: Upload DAST report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dast-report
+          path: security-run-*/
+```
+
+Leave the two auth secrets unset for unauthenticated scans. Auth comes only from these environment variables;
+never write it into `repository.md` or workflow arguments. The runner redacts the value before saving logs and
+artifacts.
+
+`standard` runs passive ZAP checks. `deep` sends active payloads and may change local application data. Use
+`--profile deep` only with a disposable database. `quick --scanner all` skips DAST, while an explicit
+`--scanner dast` runs regardless of profile.
+
+The target and ZAP run on an internal Docker network with no published host ports or runtime egress. Docker
+image builds use normal build networking. Cleanup removes target containers, Compose volumes, ZAP, and the
+temporary network. Missing opt-in, Docker or Compose, rejected isolation checks, startup failures,
+interruptions, and scanner errors stay visible as "NOT scanned"; they are never reported as clean.
+
+Remote targets, form login, ZAP Automation Framework plans, and Nuclei are not supported.
+
+---
+
 ## Repository Variables (set once, reused across all repos)
 
 Add these as GitHub Actions **Repository Variables** (not secrets):

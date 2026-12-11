@@ -3,7 +3,8 @@ name: job-security-scan
 description: >
   Free, report-only security scan of a team's repos, configured by one repository.md file. Runs Gitleaks
   (secrets in git history), Trivy (CVEs, Dockerfile misconfig), Semgrep (SAST), Hadolint, OSV-Scanner,
-  TruffleHog (live credential check), and vendor advisories. Optional deep audit (--audit): an agent-driven,
+  TruffleHog (live credential check), vendor advisories, and opt-in OWASP ZAP DAST against a local Docker
+  target. Optional deep audit (--audit): an agent-driven,
   coverage-led review for logic flaws scanners miss (authorization, tenant isolation, CI trust, injection); every finding is
   independently re-verified. Every run writes md/json/html reports with file:line, what is new or fixed since
   earlier runs, verifier verdicts, and a baseline for accepted findings. Use to scan for vulnerabilities,
@@ -15,11 +16,12 @@ compatibility: >
   installed on first run at pinned versions: Homebrew (macOS) or SHA-256-verified
   GitHub release downloads (Linux); nothing downloaded is piped into a shell.
   Network access required for tool install and CVE DB download on first run.
-  Subsequent runs use cached DB and installed binaries.
+  Subsequent runs use cached DB and installed binaries. DAST additionally
+  requires Docker and Docker Compose 2.24.4+ for Compose targets.
 license: MIT
 metadata:
   author: one-om-ddm-team
-  version: "4.0.1"
+  version: "4.1.0"
   config-file: assets/repository.md
 allowed-tools: bash glob grep view create edit
 ---
@@ -38,7 +40,7 @@ Generic, config-driven security scanner for any multi-repo workspace.
   references (`references/audit/ATTACK-CLASSES.md` and its companion files for code-level questions). Do not
   run the scan or write files.
 - **Scan** — "scan", "check for secrets/vulnerabilities", CI setup: run `run-scan.sh`
-  (Phases 1–7), then Phase 9 verification.
+  (Phases 1–8), then Phase 9 verification.
 - **Deep audit** — "audit / pen-test this code", "full / deep security review": run the scan with `--audit`
   (or `--scanner audit` alone), then follow `references/audit/WORKFLOW.md` (Phase 10).
 
@@ -63,6 +65,7 @@ Key fields:
 | `repos[].name` | Repo directory name | `om-ddm-backend` |
 | `repos[].active` | Include in scan | `true` / `false` |
 | `repos[].has-dockerfile` | Run Hadolint | `true` / `false` |
+| `repos[].dast` | Local Docker target for opt-in ZAP scanning | See Phase 8 |
 | `fail-on-severity` | Build failure threshold | `HIGH` |
 | `secret-allowlist-paths` | Paths exempt from secret scan | `**/.env.example` |
 | `cache-dir` | Shared caches (vendor advisories, indicator refresh). Optional | `~/.cache/job-security-scan` |
@@ -82,8 +85,8 @@ bash .github/skills/job-security-scan/scripts/run-scan.sh \
 |------|---------|----------|
 | `--config PATH` | `--config ./repo.md` | Use a custom config file |
 | `--repo NAME` | `--repo om-ddm-backend` | Scan one repo only |
-| `--scanner NAME` | `--scanner trivy` | Run one scanner only (`audit` = the deep audit alone; `all` does not include it) |
-| `--profile P` | `--profile quick` | `quick`: Gitleaks (working tree), OSV, no verification. `standard` (default): every scanner, verify CRITICAL+HIGH. `deep`: also Trivy LOW, verify MEDIUM too |
+| `--scanner NAME` | `--scanner dast` | Run one scanner only (`dast` = local ZAP scan; `audit` = deep audit alone; `all` does not include audit) |
+| `--profile P` | `--profile quick` | `quick`: Gitleaks (working tree), OSV, no DAST or verification. `standard` (default): every scanner including passive DAST, verify CRITICAL+HIGH. `deep`: active DAST, Trivy LOW, verify MEDIUM too |
 | `--since REF` | `--since origin/main` | Report only files changed since `REF` (plus uncommitted changes). Partial run: no "fixed" list |
 | `--audit` | `--audit` | Also prepare the deep audit (Phase 10) for each repo; `--profile` and `--since` scope it too |
 | `--budget N` | `--budget 40` | Deep audit: cap on agent invocations |
@@ -177,6 +180,52 @@ To ingest a new bulletin: `python3 -I scripts/fetch-advisories.py --advisory <ur
 complete the drafted JSON from the saved page text, and set `source.approved_by` after human review;
 unapproved LLM-assisted data is ignored by the matcher.
 
+## Phase 8 — Dynamic Application Security Testing (OWASP ZAP, opt-in)
+
+DAST starts a configured local app in Docker and scans it with the official ZAP image pinned by digest.
+It never scans a remote URL. Add a nested block to the repository entry:
+
+```yaml
+  - name: api-backend
+    active: true
+    has-dockerfile: true
+    dast:
+      compose-file: docker-compose.dast.yml
+      service: app
+      port: 3000
+      health-path: /health
+      openapi: openapi.yaml
+      timeout-minutes: 10
+      exclude-paths:
+        - /logout
+        - /admin/reset
+```
+
+`compose-file` and `openapi` must stay inside the repo. `service` is required with Compose. Without
+`compose-file`, the scanner builds the repo's root `Dockerfile`. Set `JOB_SECURITY_SCAN_DAST=1` to permit
+running target code. Docker Compose targets require Compose 2.24.4 or newer.
+
+Profiles control ZAP behavior. `quick --scanner all` records DAST as not scanned. `standard` runs the passive
+baseline scan. `deep` runs an active full scan, or an API scan when `openapi` is set. An explicit
+`--scanner dast` runs even with `--profile quick`, following the normal explicit-scanner rule. DAST ignores
+`--since` because it tests the whole running app.
+
+Deep scans send attack payloads and may change local application data. Use disposable databases and fixtures.
+The target and ZAP run only on a temporary internal Docker network. The generated Compose override removes
+published ports and extra runtime networks, and the runner checks the merged config and live containers before
+scanning. Running containers have no egress. Docker image builds still use Docker's normal build network, so
+review Dockerfiles and Compose build instructions before opting in. The runner removes target containers,
+volumes, the ZAP container, and the temporary network on completion or interruption.
+
+Optional header auth comes only from `JOB_SECURITY_SCAN_DAST_AUTH_HEADER` and
+`JOB_SECURITY_SCAN_DAST_AUTH_VALUE`. The runner redacts the value before it persists logs or ZAP artifacts.
+Do not put credentials in `repository.md`. Form login, remote targets, the ZAP Automation Framework, and
+Nuclei are not supported.
+
+DAST writes `zap.json`, `zap.html`, `zap-output.log`, and `dast-meta.json` under the repo's run folder.
+Skipped, unsafe, unavailable, interrupted, and scanner-error states are reported as "NOT scanned" and do not
+count as clean coverage.
+
 ## Phase 9 — Verify Findings (agent step)
 
 After `run-scan.sh`, the serious findings are checked by **independent verifiers** before you report. Follow
@@ -251,7 +300,7 @@ security-run-YYYYMMDD-HHMMSS/
 ├── triage/                # Phase 9 queue-index.json, batch-NNN.json, verdicts/<fingerprint>.json
 ├── changed-files.json     # --since only: files in scope per repo
 ├── .gitignore             # "*" - the folder never gets committed
-└── <repo>/ , _host/       # raw output of every tool for this run (+ <repo>/audit/ after --audit)
+└── <repo>/ , _host/       # raw output, including ZAP artifacts and <repo>/audit/ after --audit
 ```
 
 **Changes since last run.** Each report is compared with the newest earlier `security-run-*` folder beside it:
