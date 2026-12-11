@@ -4,11 +4,11 @@
       "name": "http://app.local",
       "alerts": [
         {
-          "pluginId": "10010",
+          "pluginid": "10010",
           "alert": "SQL Injection",
           "riskcode": "3",
           "confidence": "High",
-          "description": "Possible SQL injection was detected on user lookup.",
+          "desc": "Possible SQL injection was detected on user lookup.",
           "solution": "Use parameterized queries.",
           "cweid": "89",
           "wascid": "19",
@@ -28,11 +28,11 @@
           ]
         },
         {
-          "pluginId": "10011",
+          "pluginid": "10011",
           "alert": "Missing anti-CSRF token",
           "riskcode": "2",
           "confidence": "Medium",
-          "description": "Form post missing anti-CSRF token.",
+          "desc": "Form post missing anti-CSRF token.",
           "solution": "Add anti-CSRF token validation.",
           "cweid": "352",
           "wascid": "9",
@@ -46,11 +46,11 @@
           ]
         },
         {
-          "pluginId": "10012",
+          "pluginid": "10012",
           "alert": "Insecure object reference",
           "riskcode": "1",
           "confidence": "High",
-          "description": "Predictable object identifier.",
+          "desc": "Predictable object identifier.",
           "solution": "Use unguessable object references.",
           "cweid": "639",
           "wascid": "22",
@@ -64,11 +64,11 @@
           ]
         },
         {
-          "pluginId": "10013",
+          "pluginid": "10013",
           "alert": "Banner info leak",
           "riskcode": "0",
           "confidence": "Medium",
-          "description": "Server banner is exposed.",
+          "desc": "Server banner is exposed.",
           "solution": "Suppress server banner.",
           "cweid": "200",
           "wascid": "13",
@@ -82,11 +82,11 @@
           ]
         },
         {
-          "pluginId": "10014",
+          "pluginid": "10014",
           "alert": "Low confidence SSRF",
           "riskcode": "3",
-          "confidence": "Low",
-          "description": "Potential SSRF.",
+          "confidence": 1,
+          "desc": "Potential SSRF.",
           "solution": "Restrict outbound requests.",
           "cweid": "918",
           "wascid": "34",
@@ -100,11 +100,11 @@
           ]
         },
         {
-          "pluginId": "10015",
+          "pluginid": "10015",
           "alert": "False positive sample",
           "riskcode": "3",
-          "confidence": "False Positive",
-          "description": "Should be filtered.",
+          "confidence": 0,
+          "desc": "Should be filtered.",
           "solution": "Ignore.",
           "cweid": "0",
           "wascid": "0",

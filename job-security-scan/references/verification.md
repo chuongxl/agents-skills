@@ -17,7 +17,8 @@ from the scanned repository, and never contacts a network service.
    have a verdict (also verdicts carried over from the previous run for unchanged code) are not queued again.
    Findings with one root cause in one repo become **one item**: dependency findings by advisory id + package +
    installed version (every lockfile and scanner that reports it), misconfigurations by scanner + rule (every
-   file), and DAST findings by repo + rule id (for example repeated passive header/cookie findings across routes).
+   file), and known passive DAST header/cookie findings by repo + rule id. Active and unknown DAST rules
+   get separate verdicts for each route, method and parameter.
    The item lists all members under `group`, including each member's route metadata and sanitized evidence.
    Items are ordered most severe first (new before unchanged)
    and capped at the **budget: `--limit 25` by default**; the `summary` in `queue-index.json` and the printed
