@@ -247,6 +247,23 @@ class FormatTests(unittest.TestCase):
         self.assertIn("No findings", md)
         self.assertEqual(self.rf.build_json([], META)["counts"]["CRITICAL"], 0)
 
+    def test_clean_run_with_incomplete_dast_is_not_marked_clean(self):
+        dast = {
+            "api": {
+                "mode": "baseline",
+                "service": "app",
+                "port": 8080,
+                "duration_seconds": 0,
+                "urls_crawled": 0,
+                "auth_used": False,
+                "status": "app not ready",
+            }
+        }
+        md = self.rf.build_markdown([], dict(META, dast=dast))
+        self.assertIn("No findings yet", md)
+        self.assertIn("DAST did not complete for: api", md)
+        self.assertNotIn("every scanned repo is clean", md)
+
     def test_dast_run_status_renders_in_markdown_and_json(self):
         dast = {
             "api": {
