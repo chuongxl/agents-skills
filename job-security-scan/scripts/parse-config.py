@@ -26,7 +26,15 @@ REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
 
 DAST_INT_FIELDS = {"port", "timeout-minutes"}
 DAST_LIST_FIELDS = {"exclude-paths"}
-DAST_ALLOWED_FIELDS = {"compose-file", "exclude-paths", "openapi", "port", "service", "timeout-minutes"}
+DAST_ALLOWED_FIELDS = {
+    "compose-file",
+    "exclude-paths",
+    "health-path",
+    "openapi",
+    "port",
+    "service",
+    "timeout-minutes",
+}
 
 
 def _clean_scalar(raw):
@@ -241,6 +249,10 @@ def validate_dast(data, repo_path=None):
 
         if "port" in dast and not (1 <= dast["port"] <= 65535):
             raise ValueError("repo %s: dast.port must be between 1 and 65535" % repo_name)
+
+        health_path = dast.get("health-path", "/")
+        if not health_path.startswith("/") or any(ch.isspace() for ch in health_path):
+            raise ValueError("repo %s: dast.health-path must start with '/' and contain no whitespace" % repo_name)
 
         if repo_path:
             for path_key in ("compose-file", "openapi"):

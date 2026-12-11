@@ -257,6 +257,7 @@ def _build_parser():
 
     p_redact = sub.add_parser("redact")
     p_redact.add_argument("--file", dest="files", action="append", required=True)
+    sub.add_parser("redact-stream")
     return parser
 
 
@@ -283,6 +284,13 @@ def main(argv=None):
         if args.command == "redact":
             auth_value = os.environ.get("JOB_SECURITY_SCAN_DAST_AUTH_VALUE", "")
             redact_outputs([Path(p) for p in args.files], auth_value)
+            return 0
+        if args.command == "redact-stream":
+            auth_value = os.environ.get("JOB_SECURITY_SCAN_DAST_AUTH_VALUE", "")
+            data = sys.stdin.buffer.read()
+            if auth_value:
+                data = data.replace(auth_value.encode("utf-8"), b"[REDACTED]")
+            sys.stdout.buffer.write(data)
             return 0
     except (UnsafeComposeError, ValueError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
