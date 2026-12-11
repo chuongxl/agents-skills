@@ -1,0 +1,24 @@
+{
+  "services": {
+    "app": {
+      "image": "example/app:latest",
+      "ports": [
+        "8080:8080"
+      ],
+      "networks": {
+        "default": {},
+        "bridge": {}
+      }
+    }
+  },
+  "networks": {
+    "default": {
+      "external": true,
+      "name": "scan-net"
+    },
+    "bridge": {
+      "external": true,
+      "name": "bridge"
+    }
+  }
+}
