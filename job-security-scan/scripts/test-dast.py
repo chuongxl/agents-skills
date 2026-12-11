@@ -747,7 +747,10 @@ elif args and args[0] == "cp":
 elif args and args[0] == "exec":
     container = base / "fake-container"
     container.mkdir(exist_ok=True)
-    if "-i" in args and any(value.endswith("/dast-zap-runner.py") for value in args):
+    if "-i" in args and 'umask 077; cat > "$1"' in args:
+        destination = Path(args[-1]).name
+        (container / destination).write_bytes(sys.stdin.buffer.read())
+    elif "-i" in args and any(value.endswith("/dast-zap-runner.py") for value in args):
         secret_input = sys.stdin.buffer.read().split(b"\\0")
         secret = secret_input[1].decode(errors="ignore") if len(secret_input) > 1 else ""
         if scenario == "interrupt":
@@ -939,6 +942,8 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         self.assertIn("-T", api_runs[0])
         self.assertNotIn("-m", api_runs[0])
         self.assertEqual((self.run_dir() / "svc" / "openapi.yaml").read_text(), "openapi: 3.0.0\n")
+        self.assertEqual((self.tmp / "fake-container" / "openapi.yaml").read_text(), "openapi: 3.0.0\n")
+        self.assertFalse(any(r["args"] and r["args"][0] == "cp" for r in self.docker_records()))
         self.assertEqual(self.metadata()["mode"], "api")
 
     def test_dockerfile_target_uses_its_container_name_for_readiness(self):

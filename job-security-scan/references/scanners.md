@@ -20,9 +20,13 @@ No single tool covers the whole job. A secret scanner can't read a lockfile, and
 | SBOM fallback | Same as OSV, for unknown ecosystems | CycloneDX SBOM from Trivy | `sbom.cdx.json`, `osv-sbom.json` | standard, deep | OSV.dev API |
 | TruffleHog | Secrets that still work | Full git history | `trufflehog.json` | standard, deep | provider APIs |
 | Vendor advisories | Runtime, image and EOL issues | Version files, images, CI, SBOM | `advisories.json` | standard, deep | advisory feeds (cached) |
+| OWASP ZAP DAST | Runtime web flaws and insecure responses | Local app in Docker | `zap.json`, `zap.html`, `dast-meta.json` | standard passive, deep active | internal target network only |
 | Deep audit | Logic flaws scanners can't see | Source code, read by the agent | `audit/` | opt-in `--audit` | no |
 
-Profiles are set in `run-scan.sh`. `quick` runs Gitleaks and OSV-Scanner. `standard` and `deep` run everything except the deep audit. `deep` also lowers the Trivy threshold to LOW.
+Profiles are set in `run-scan.sh`. `quick` runs Gitleaks and OSV-Scanner. `standard` and `deep` run
+everything except the deep audit. DAST still requires `JOB_SECURITY_SCAN_DAST=1`; `standard` uses ZAP's
+passive baseline scan and `deep` uses its active full or API scan. `deep` also lowers the Trivy threshold
+to LOW. An explicit `--scanner dast` runs regardless of profile.
 
 Tool versions are pinned in `scripts/install-tools.sh`. On Linux each download is checked against a SHA-256 hash. Trivy is pinned to 0.69.3 because 0.69.4 and the 0.69.4 to 0.69.6 images were published with malicious code.
 
@@ -104,6 +108,48 @@ Phase 7. Package databases track libraries. They often miss the runtime and plat
 - Match states: `affected`, `possibly-affected`, `affected-end-of-life`, `affected-if-condition-holds`, `end-of-life`, `unpinned`, `pending` (LOW), `unknown-version`. Unknown severity becomes MEDIUM.
 - `ADVISORY_OFFLINE=1` skips the fetch and uses the cache. `JOB_SECURITY_SCAN_PROBE_IMAGES=1` probes base images in a sandbox to read the real runtime version.
 - Details: [advisory-data.md](advisory-data.md).
+
+## OWASP ZAP DAST
+
+Phase 8. ZAP sends requests to a local application that the runner builds and starts in Docker. It is
+disabled unless `JOB_SECURITY_SCAN_DAST=1` is set. Docker Compose targets require Compose 2.24.4 or newer.
+The repo config supplies the Compose file and service, or the runner builds the root `Dockerfile`:
+
+```yaml
+  - name: api
+    active: true
+    has-dockerfile: true
+    dast:
+      compose-file: docker-compose.dast.yml
+      service: app
+      port: 3000
+      health-path: /health
+      openapi: openapi.yaml
+      timeout-minutes: 10
+      exclude-paths: [/logout, /admin/reset]
+```
+
+`standard` runs `zap-baseline.py`, which spiders the app and reports passive rules. `deep` runs
+`zap-full-scan.py`, or `zap-api-scan.py` when `openapi` is set. Active scans send attack payloads and may
+change data in the local app. Use disposable data and never point the fixture at production services.
+DAST ignores `--since`.
+
+The running app and ZAP attach only to a per-run internal Docker network. A generated Compose override removes
+published ports and extra networks. Preflight checks reject unsafe host resources and paths, and runtime checks
+verify that no target container has a host port, another network, or egress. Docker image builds are the one
+network exception: Docker uses its normal build network while resolving base images and build steps. The
+runner removes target containers, Compose volumes, ZAP, and the internal network on completion or interruption.
+
+Optional auth is one header. Set both `JOB_SECURITY_SCAN_DAST_AUTH_HEADER` and
+`JOB_SECURITY_SCAN_DAST_AUTH_VALUE`; the value is passed directly to ZAP and redacted before artifacts or logs
+are saved. Config files cannot hold auth. Remote targets, form login, the ZAP Automation Framework, and Nuclei
+are not supported.
+
+- Findings: ZAP alerts become findings with scanner `zap`, type `dast`, normalized HTTP route metadata, and
+  source line `0` because a runtime response has no source location.
+- Output: `zap.json`, `zap.html`, `zap-output.log`, and `dast-meta.json`.
+- Coverage: only `dast-meta.json` status `completed` records ZAP coverage. Missing opt-in, Docker or Compose,
+  unsafe config, readiness failure, interruption, and scanner errors are "NOT scanned", never clean.
 
 ## Deep audit
 

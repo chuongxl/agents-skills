@@ -200,6 +200,11 @@ dast_compose() {
   "${env_args[@]}" docker compose "$@"
 }
 
+dast_copy_into_zap() {
+  local source="$1" destination="$2"
+  docker exec -i "$DAST_ZAP_CONTAINER" sh -c 'umask 077; cat > "$1"' sh "$destination" <"$source"
+}
+
 DAST_ACTIVE=0
 DAST_KIND=""
 DAST_NETWORK=""
@@ -923,16 +928,16 @@ PY
     --tmpfs /zap/wrk:rw,noexec,nosuid,nodev,size=256m "$ZAP_IMAGE" sleep 86400 \
     >"$repo_out/dast-zap-create.log" 2>&1 \
     || ! docker start "$DAST_ZAP_CONTAINER" >/dev/null 2>&1 \
-    || ! docker cp "$zap_runner" "$DAST_ZAP_CONTAINER:/zap/wrk/dast-zap-runner.py" \
-    || ! docker cp "$zap_hook" "$DAST_ZAP_CONTAINER:/zap/wrk/dast-zap-hooks.py"; then
+    || ! dast_copy_into_zap "$zap_runner" /zap/wrk/dast-zap-runner.py \
+    || ! dast_copy_into_zap "$zap_hook" /zap/wrk/dast-zap-hooks.py; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
       "could not create isolated ZAP container"
     dast_cleanup; trap - INT TERM
     _warn dast "$repo" "NOT scanned: could not create isolated ZAP container"
     return
   fi
-  if [[ "$mode" == "api" ]] && ! docker cp "$repo_out/$openapi_name" \
-    "$DAST_ZAP_CONTAINER:/zap/wrk/$openapi_name"; then
+  if [[ "$mode" == "api" ]] && ! dast_copy_into_zap "$repo_out/$openapi_name" \
+    "/zap/wrk/$openapi_name"; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
       "could not copy OpenAPI document into ZAP container"
     dast_cleanup; trap - INT TERM
