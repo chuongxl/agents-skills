@@ -234,18 +234,8 @@ dast_cleanup() {
   DAST_ACTIVE=0
 }
 
-dast_redact_current() {
-  [[ -n "$DAST_CURRENT_OUT" ]] || return 0
-  local files=()
-  [[ -f "$DAST_CURRENT_OUT/zap.json" ]] && files+=(--file "$DAST_CURRENT_OUT/zap.json")
-  [[ -f "$DAST_CURRENT_OUT/zap.html" ]] && files+=(--file "$DAST_CURRENT_OUT/zap.html")
-  [[ -f "$DAST_CURRENT_OUT/zap-output.log" ]] && files+=(--file "$DAST_CURRENT_OUT/zap-output.log")
-  [[ ${#files[@]} -eq 0 ]] || python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact "${files[@]}" >/dev/null 2>&1 || true
-}
-
 dast_on_interrupt() {
   trap - INT TERM
-  dast_redact_current
   write_dast_meta "$DAST_CURRENT_REPO" "$DAST_CURRENT_MODE" "$DAST_CURRENT_SERVICE" "$DAST_CURRENT_PORT" \
     "$DAST_CURRENT_STARTED" "$(iso_now)" 0 "$DAST_CURRENT_AUTH" "scanner error" "interrupted"
   dast_cleanup
@@ -616,7 +606,7 @@ run_trufflehog() {
 run_dast() {
   local repo="$1" path="$2"
   local mode service="" port=0 started ended auth_used=false
-  local config_json compose_file="" openapi="" timeout_minutes="" exclusions_json="[]"
+  local config_json compose_file="" health_path="/" openapi="" timeout_minutes="" exclusions_json="[]"
   mode="$(dast_mode_for_profile)"
   started="$(iso_now)"
   mkdir -p "$OUTPUT_BASE/$repo"
@@ -650,6 +640,7 @@ import sys
 d = json.loads(sys.argv[1])
 values = {
     "compose_file": d.get("compose-file", ""),
+    "health_path": d.get("health-path", "/"),
     "service": d.get("service", ""),
     "port": d.get("port", 0),
     "openapi": d.get("openapi", ""),
@@ -857,7 +848,7 @@ PY
     return
   fi
 
-  local target_url="http://${service}:${port}/"
+  local target_url="http://${service}:${port}${health_path}"
   local ready=false code attempt
   for attempt in $(seq 1 180); do
     code="$(docker run --rm --network "$network" "$ZAP_IMAGE" \
@@ -916,26 +907,90 @@ PY
   [[ -n "$exclude_regex" ]] && zap_config="$zap_config -config globalexcludeurl.url_list.url.regex=$exclude_regex"
   zap_args+=(-z "$zap_config")
 
-  local auth_env=()
+  local auth_header="" auth_value=""
   if [[ -n "${JOB_SECURITY_SCAN_DAST_AUTH_HEADER:-}" && -n "${JOB_SECURITY_SCAN_DAST_AUTH_VALUE:-}" ]]; then
     auth_used=true
     DAST_CURRENT_AUTH=true
-    auth_env=(-e ZAP_AUTH_HEADER -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE)
-    export ZAP_AUTH_HEADER="$JOB_SECURITY_SCAN_DAST_AUTH_HEADER"
-    export ZAP_AUTH_HEADER_VALUE="$JOB_SECURITY_SCAN_DAST_AUTH_VALUE"
-    export ZAP_AUTH_HEADER_SITE="$service"
+    auth_header="$JOB_SECURITY_SCAN_DAST_AUTH_HEADER"
+    auth_value="$JOB_SECURITY_SCAN_DAST_AUTH_VALUE"
+  fi
+
+  local zap_runner="$SKILL_DIR/scripts/dast-zap-runner.py"
+  local zap_hook="$SKILL_DIR/scripts/dast-zap-hooks.py"
+  zap_args+=(--hook /zap/wrk/dast-zap-hooks.py)
+
+  if ! docker create --name "$DAST_ZAP_CONTAINER" --network "$network" \
+    --tmpfs /zap/wrk:rw,noexec,nosuid,nodev,size=256m "$ZAP_IMAGE" sleep 86400 \
+    >"$repo_out/dast-zap-create.log" 2>&1 \
+    || ! docker start "$DAST_ZAP_CONTAINER" >/dev/null 2>&1 \
+    || ! docker cp "$zap_runner" "$DAST_ZAP_CONTAINER:/zap/wrk/dast-zap-runner.py" \
+    || ! docker cp "$zap_hook" "$DAST_ZAP_CONTAINER:/zap/wrk/dast-zap-hooks.py"; then
+    write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+      "could not create isolated ZAP container"
+    dast_cleanup; trap - INT TERM
+    _warn dast "$repo" "NOT scanned: could not create isolated ZAP container"
+    return
+  fi
+  if [[ "$mode" == "api" ]] && ! docker cp "$repo_out/$openapi_name" \
+    "$DAST_ZAP_CONTAINER:/zap/wrk/$openapi_name"; then
+    write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+      "could not copy OpenAPI document into ZAP container"
+    dast_cleanup; trap - INT TERM
+    _warn dast "$repo" "NOT scanned: could not prepare OpenAPI scan"
+    return
   fi
 
   _log dast "$repo" "Running ZAP $mode scan against local Docker target..."
-  docker run --rm --name "$DAST_ZAP_CONTAINER" --network "$network" \
-    -v "$repo_out:/zap/wrk:rw" "${auth_env[@]}" "$ZAP_IMAGE" "${zap_args[@]}" \
-    >"$repo_out/zap-output.log" 2>&1
-  local zap_rc=$?
-  unset ZAP_AUTH_HEADER ZAP_AUTH_HEADER_VALUE ZAP_AUTH_HEADER_SITE
+  printf '%s\0%s\0%s\0' "$auth_header" "$auth_value" "$service" \
+    | docker exec -i "$DAST_ZAP_CONTAINER" python3 /zap/wrk/dast-zap-runner.py "${zap_args[@]}" 2>&1 \
+    | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream \
+      >"$repo_out/dast-zap-exec.log.partial"
+  local pipe_rc=("${PIPESTATUS[@]}")
+  local exec_rc="${pipe_rc[1]:-1}" redact_rc="${pipe_rc[2]:-1}"
+  if [[ $redact_rc -ne 0 ]]; then
+    rm -f "$repo_out/dast-zap-exec.log.partial" "$repo_out/zap.json" "$repo_out/zap.html" "$repo_out/zap-output.log"
+    write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+      "artifact redaction failed"
+    dast_cleanup; trap - INT TERM
+    _warn dast "$repo" "NOT scanned: artifact redaction failed"
+    return
+  fi
+  mv "$repo_out/dast-zap-exec.log.partial" "$repo_out/dast-zap-exec.log"
+  if [[ $exec_rc -ne 0 ]]; then
+    write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+      "isolated ZAP execution failed"
+    dast_cleanup; trap - INT TERM
+    _warn dast "$repo" "NOT scanned: isolated ZAP execution failed"
+    return
+  fi
 
-  dast_redact_current
-
-  if [[ $zap_rc -gt 2 || ! -s "$repo_out/zap.json" ]]; then
+  local zap_result
+  zap_result="$(docker exec "$DAST_ZAP_CONTAINER" cat /zap/wrk/result.json 2>/dev/null || true)"
+  local zap_rc redaction_ok report_exists urls_crawled
+  read -r zap_rc redaction_ok report_exists urls_crawled < <(python3 -I - "$zap_result" <<'PY'
+import json
+import sys
+try:
+    data = json.loads(sys.argv[1])
+    print(
+        int(data.get("zap_rc", 3)),
+        "true" if data.get("redaction_ok") else "false",
+        "true" if data.get("report_exists") else "false",
+        max(0, int(data.get("urls_crawled", 0))),
+    )
+except (TypeError, ValueError, json.JSONDecodeError):
+    print("3 false false 0")
+PY
+)
+  if [[ "$redaction_ok" != "true" ]]; then
+    rm -f "$repo_out/zap.json" "$repo_out/zap.html" "$repo_out/zap-output.log"
+    write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+      "artifact redaction failed"
+    dast_cleanup; trap - INT TERM
+    _warn dast "$repo" "NOT scanned: artifact redaction failed"
+    return
+  fi
+  if [[ $zap_rc -gt 2 || "$report_exists" != "true" ]]; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
       "ZAP failed or did not write zap.json"
     dast_cleanup; trap - INT TERM
@@ -943,23 +998,26 @@ PY
     return
   fi
 
-  local urls_crawled
-  urls_crawled="$(python3 -I - "$repo_out/zap.json" <<'PY'
-import json
-import sys
-urls = set()
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8"))
-    for site in data.get("site", []):
-        for alert in site.get("alerts", []):
-            for item in alert.get("instances", []):
-                if item.get("uri"):
-                    urls.add(item["uri"])
-except (OSError, ValueError, TypeError):
-    pass
-print(len(urls))
-PY
-)"
+  local artifact extract_rc stream_rc
+  for artifact in zap.json zap.html zap-output.log; do
+    docker exec "$DAST_ZAP_CONTAINER" cat "/zap/wrk/$artifact" 2>/dev/null \
+      | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream \
+        >"$repo_out/$artifact.partial"
+    pipe_rc=("${PIPESTATUS[@]}")
+    extract_rc="${pipe_rc[0]:-1}"
+    stream_rc="${pipe_rc[1]:-1}"
+    if [[ $extract_rc -ne 0 || $stream_rc -ne 0 ]]; then
+      rm -f "$repo_out/"zap.json{,.partial} "$repo_out/"zap.html{,.partial} \
+        "$repo_out/"zap-output.log{,.partial}
+      write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
+        "could not persist redacted ZAP artifacts"
+      dast_cleanup; trap - INT TERM
+      _warn dast "$repo" "NOT scanned: could not persist redacted ZAP artifacts"
+      return
+    fi
+    mv "$repo_out/$artifact.partial" "$repo_out/$artifact"
+  done
+
   ended="$(iso_now)"
   write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$ended" "$urls_crawled" "$auth_used" "completed"
   dast_cleanup

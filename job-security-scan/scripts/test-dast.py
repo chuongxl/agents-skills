@@ -14,6 +14,7 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parent.parent
 PARSE_CONFIG = SKILL_DIR / "scripts" / "parse-config.py"
 DAST_PREFLIGHT = SKILL_DIR / "scripts" / "dast-preflight.py"
+DAST_ZAP_RUNNER = SKILL_DIR / "scripts" / "dast-zap-runner.py"
 RUN_SCAN = SKILL_DIR / "scripts" / "run-scan.sh"
 DAST_FIXTURES = SKILL_DIR / "tests" / "fixtures" / "dast"
 
@@ -51,6 +52,7 @@ repos:
       compose-file: compose.yml
       service: app
       port: 8080
+      health-path: /ready
       timeout-minutes: 12
       openapi: openapi.yaml
       exclude-paths: [/health, /metrics]
@@ -65,6 +67,7 @@ repos:
         self.assertEqual(payload["compose-file"], "compose.yml")
         self.assertEqual(payload["service"], "app")
         self.assertEqual(payload["port"], 8080)
+        self.assertEqual(payload["health-path"], "/ready")
         self.assertEqual(payload["timeout-minutes"], 12)
         self.assertEqual(payload["openapi"], "openapi.yaml")
         self.assertEqual(payload["exclude-paths"], ["/health", "/metrics"])
@@ -486,6 +489,52 @@ class PreflightTests(unittest.TestCase):
         self.assertNotIn("Bearer value-123", report_json.read_text())
         self.assertNotIn("Bearer value-123", report_html.read_text())
 
+    def test_cli_redact_stream_never_emits_auth_value(self):
+        r = subprocess.run(
+            [sys.executable, "-I", str(DAST_PREFLIGHT), "redact-stream"],
+            input="before Bearer value-123 after",
+            capture_output=True,
+            text=True,
+            cwd=str(self.tmp),
+            env={**os.environ, "JOB_SECURITY_SCAN_DAST_AUTH_VALUE": "Bearer value-123"},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "before [REDACTED] after")
+
+
+class ZapRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def test_redacts_before_exposing_artifacts_and_records_crawler_coverage(self):
+        scan = self.tmp / "scan.py"
+        scan.write_text(
+            """import os
+from pathlib import Path
+secret = os.environ["ZAP_AUTH_HEADER_VALUE"]
+Path("zap.json").write_text('{"secret": "%s"}' % secret)
+Path("zap.html").write_text("<html>%s</html>" % secret)
+Path("urls-crawled.txt").write_text("7")
+print(secret)
+"""
+        )
+        r = subprocess.run(
+            [sys.executable, "-I", str(DAST_ZAP_RUNNER), "--", sys.executable, str(scan)],
+            input=b"Authorization\0Bearer secret-value\0app\0",
+            capture_output=True,
+            cwd=str(self.tmp),
+            env={**os.environ, "JOB_SECURITY_SCAN_DAST_WORK_DIR": str(self.tmp)},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr.decode())
+        for name in ("zap.json", "zap.html", "zap-output.log"):
+            text = (self.tmp / name).read_text()
+            self.assertNotIn("Bearer secret-value", text)
+            self.assertIn("[REDACTED]", text)
+        result = json.loads((self.tmp / "result.json").read_text())
+        self.assertTrue(result["redaction_ok"])
+        self.assertEqual(result["urls_crawled"], 7)
+
 
 class RunnerTests(unittest.TestCase):
     def setUp(self):
@@ -563,6 +612,37 @@ repos:
 ---
 """ % self.tmp
         )
+
+    def write_health_config(self):
+        self.config.write_text(
+            """---
+team: test
+org: example
+monorepo-root: %s
+repos:
+  - name: svc
+    active: true
+    has-dockerfile: true
+    dast:
+      compose-file: compose.yml
+      service: app
+      port: 8080
+      health-path: /health/ready
+---
+""" % self.tmp
+        )
+
+    def write_failing_redactor_python(self):
+        python = self.fake_bin / "python3"
+        python.write_text(
+            """#!/bin/sh
+case "$*" in
+  *dast-preflight.py*redact*) exit 9 ;;
+esac
+exec %s "$@"
+""" % sys.executable
+        )
+        python.chmod(0o755)
 
     def write_fake_sleep(self):
         sleep = self.fake_bin / "sleep"
@@ -651,6 +731,46 @@ elif args and args[0] == "compose" and has("logs"):
     print("\\n".join("target log %d" % i for i in range(50)))
 elif args and args[0] == "compose":
     pass
+elif args and args[0] == "create":
+    (base / "fake-container").mkdir(exist_ok=True)
+    print("fake-zap-container")
+elif args and args[0] == "start":
+    pass
+elif args and args[0] == "cp":
+    source, destination = args[1], args[2]
+    container = base / "fake-container"
+    container.mkdir(exist_ok=True)
+    if ":" not in source:
+        (container / Path(destination.split(":", 1)[1]).name).write_bytes(Path(source).read_bytes())
+elif args and args[0] == "exec":
+    container = base / "fake-container"
+    container.mkdir(exist_ok=True)
+    if "-i" in args and any(value.endswith("/dast-zap-runner.py") for value in args):
+        secret_input = sys.stdin.buffer.read().split(b"\\0")
+        secret = secret_input[1].decode(errors="ignore") if len(secret_input) > 1 else ""
+        if scenario == "interrupt":
+            (base / "scan-started").write_text("started")
+            (container / "in-memory-secret").write_text(secret)
+            time.sleep(30)
+        zap_rc = 3 if scenario == "zap-error" else 0
+        report_exists = scenario != "missing-report"
+        if report_exists:
+            redacted = "[REDACTED]" if secret else ""
+            (container / "zap.json").write_text(json.dumps({"site": [], "echo": redacted}) + "\\n")
+            (container / "zap.html").write_text("<html>%s</html>\\n" % redacted)
+            (container / "zap-output.log").write_text(redacted + "\\n")
+        (container / "result.json").write_text(json.dumps({
+            "zap_rc": zap_rc,
+            "redaction_ok": True,
+            "report_exists": report_exists,
+            "urls_crawled": 7 if scenario == "coverage" else 0,
+        }))
+    elif "cat" in args:
+        name = Path(args[-1]).name
+        path = container / name
+        if not path.exists():
+            sys.exit(1)
+        sys.stdout.buffer.write(path.read_bytes())
 elif args and args[0] == "run":
     if "curl" in args:
         print("503" if scenario == "timeout" else "200")
@@ -661,6 +781,8 @@ elif args and args[0] == "run":
             secret = os.environ.get("ZAP_AUTH_HEADER_VALUE", "")
             (work / "zap.json").write_text(json.dumps({"site": [], "echo": secret}) + "\\n")
             (work / "zap.html").write_text("<html>%s</html>\\n" % secret)
+            if scenario == "coverage":
+                (work / "urls-crawled.txt").write_text("7\\n")
             print(secret, flush=True)
         if scenario == "interrupt":
             (base / "scan-started").write_text("started")
@@ -781,6 +903,13 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         self.assertEqual(len(lines), 50)
         self.assert_teardown()
 
+    def test_configured_health_path_is_used_for_readiness(self):
+        self.write_health_config()
+        self.run_scan("--scanner", "dast")
+        probes = [r["args"] for r in self.docker_records() if "curl" in r["args"]]
+        self.assertTrue(probes)
+        self.assertEqual(probes[0][-1], "http://app:8080/health/ready")
+
     def test_zap_exit_three_records_error_and_tears_down(self):
         self.run_scan("--scanner", "dast", scenario="zap-error")
         self.assertEqual(self.metadata()["status"], "scanner error")
@@ -832,6 +961,19 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         for record in self.docker_records():
             self.assertNotIn("Bearer secret-value", record["args"])
 
+    def test_redactor_failure_records_scanner_error_without_persisted_artifacts(self):
+        self.write_failing_redactor_python()
+        self.run_scan("--scanner", "dast")
+        self.assertEqual(self.metadata()["status"], "scanner error")
+        out = self.run_dir() / "svc"
+        self.assertFalse((out / "zap.json").exists())
+        self.assertFalse((out / "zap.html").exists())
+        self.assertFalse((out / "zap-output.log").exists())
+
+    def test_clean_scan_records_crawled_url_count(self):
+        self.run_scan("--scanner", "dast", scenario="coverage")
+        self.assertEqual(self.metadata()["urls_crawled"], 7)
+
     def test_interrupt_records_error_and_tears_down(self):
         env = self.runner_env("interrupt")
         proc = subprocess.Popen(
@@ -863,8 +1005,43 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         self.assertEqual(self.metadata()["status"], "scanner error")
         out = self.run_dir() / "svc"
         for name in ("zap.json", "zap.html", "zap-output.log"):
-            self.assertNotIn("Bearer secret-value", (out / name).read_text())
+            path = out / name
+            if path.exists():
+                self.assertNotIn("Bearer secret-value", path.read_text())
         self.assert_teardown()
+
+    def test_sigkill_cannot_leave_auth_value_in_persisted_artifacts(self):
+        env = self.runner_env("interrupt")
+        proc = subprocess.Popen(
+            [
+                "/bin/bash",
+                str(RUN_SCAN),
+                "--config",
+                str(self.config),
+                "--repo",
+                "svc",
+                "--scanner",
+                "dast",
+            ],
+            cwd=str(self.tmp),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        marker = self.tmp / "scan-started"
+        for _ in range(100):
+            if marker.exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue(marker.exists())
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate(timeout=10)
+        out = self.run_dir() / "svc"
+        for path in out.glob("zap*"):
+            if path.is_file():
+                self.assertNotIn("Bearer secret-value", path.read_text(errors="ignore"))
 
 
 if __name__ == "__main__":
