@@ -193,9 +193,9 @@ PY
 
 dast_compose() {
   local env_args=(env -i "PATH=$PATH" "HOME=$HOME")
-  local key
+  local key setting
   for key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH DOCKER_CONFIG; do
-    [[ -n "${!key:-}" ]] && env_args+=("$key=${!key}")
+    if setting="$(printenv "$key")"; then env_args+=("$key=$setting"); fi
   done
   "${env_args[@]}" docker compose "$@"
 }
@@ -224,12 +224,15 @@ DAST_CURRENT_OUT=""
 dast_cleanup() {
   trap - RETURN
   [[ $DAST_ACTIVE -eq 1 ]] || return 0
-  if [[ "$DAST_KIND" == "compose" && -n "$DAST_COMPOSE_FILE" ]]; then
-    dast_compose -p "$DAST_PROJECT" -f "$DAST_COMPOSE_FILE" -f "$DAST_OVERRIDE" down -v --remove-orphans >/dev/null 2>&1 || true
-  elif [[ -n "$DAST_TARGET_CONTAINER" ]]; then
-    docker rm -f "$DAST_TARGET_CONTAINER" >/dev/null 2>&1 || true
+  if [[ "$DAST_KIND" == "compose-started" ]]; then
+    local id owner="label=com.docker.compose.project=$DAST_PROJECT"
+    while IFS= read -r id; do [[ -z "$id" ]] || docker rm -fv "$id"; done < <(docker ps -aq --filter "$owner")
+    while IFS= read -r id; do [[ -z "$id" ]] || docker volume rm "$id"; done < <(docker volume ls -q --filter "$owner")
+    while IFS= read -r id; do [[ -z "$id" ]] || docker network rm "$id"; done < <(docker network ls -q --filter "$owner")
+  elif [[ -n "${DAST_TARGET_ID:-}" ]]; then
+    docker rm -f "$DAST_TARGET_ID" >/dev/null 2>&1 || true
   fi
-  [[ -n "$DAST_ZAP_CONTAINER" ]] && docker rm -f "$DAST_ZAP_CONTAINER" >/dev/null 2>&1 || true
+  [[ -n "${DAST_ZAP_ID:-}" ]] && docker rm -f "$DAST_ZAP_ID" >/dev/null 2>&1 || true
   [[ -n "$DAST_NETWORK" ]] && docker network rm "$DAST_NETWORK" >/dev/null 2>&1 || true
   if [[ -n "$DAST_CURRENT_OUT" ]]; then
     rm -f "$DAST_CURRENT_OUT/dast-services.json" "$DAST_CURRENT_OUT/dast-services-only.json" \
@@ -696,14 +699,16 @@ PY
 
   local run_id network project repo_out
   run_id="$(basename "$OUTPUT_BASE" | tr -cd 'A-Za-z0-9_.-')"
-  network="jss-dast-${run_id}-${repo}"
+  network="jss-dast-${run_id}-${repo}-$(python3 -I -c 'import secrets; print(secrets.token_hex(8))')"
   project="$network"
   repo_out="$OUTPUT_BASE/$repo"
   mkdir -p "$repo_out"
 
   DAST_ACTIVE=1
   DAST_KIND=""
-  DAST_NETWORK="$network"
+  DAST_NETWORK=""
+  DAST_ZAP_ID=""
+  DAST_TARGET_ID=""
   DAST_PROJECT="$project"
   DAST_COMPOSE_FILE=""
   DAST_OVERRIDE="$repo_out/dast-compose.override.yml"
@@ -719,7 +724,7 @@ PY
   trap dast_cleanup RETURN
   trap dast_on_interrupt INT TERM
 
-  if ! docker network create --internal "$network" >/dev/null 2>&1; then
+  if ! DAST_NETWORK="$(docker network create --internal "$network" 2>/dev/null)"; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "docker missing" \
       "could not create internal Docker network"
     dast_cleanup
@@ -728,33 +733,19 @@ PY
     return
   fi
 
-  local containers_json="$repo_out/dast-containers.json"
+  local ids=()
   local network_json="$repo_out/dast-network.json"
   if [[ -n "$compose_file" ]]; then
     DAST_KIND="compose"
     DAST_COMPOSE_FILE="$path/$compose_file"
-    local services_json="$repo_out/dast-services.json"
-    local merged_json="$repo_out/dast-compose.json"
-    if ! dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" config --format json \
-      >"$services_json" 2>"$repo_out/dast-compose.err"; then
+    if ! dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" config \
+      --no-env-resolution --no-normalize --no-consistency --format json 2>/dev/null \
+      | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" source-services --repo-root "$path" \
+        >"$repo_out/dast-services-only.json" 2>/dev/null; then
       write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "unsafe compose" \
         "compose config failed"
       dast_cleanup; trap - INT TERM
       _warn dast "$repo" "NOT scanned: compose config failed"
-      return
-    fi
-    if ! python3 -I - "$services_json" "$repo_out/dast-services-only.json" <<'PY'
-import json
-import sys
-from pathlib import Path
-d = json.load(open(sys.argv[1], encoding="utf-8"))
-Path(sys.argv[2]).write_text(json.dumps(d.get("services", {})), encoding="utf-8")
-PY
-    then
-      write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "unsafe compose" \
-        "compose services are not valid JSON"
-      dast_cleanup; trap - INT TERM
-      _warn dast "$repo" "NOT scanned: invalid compose services"
       return
     fi
     local override_json="$repo_out/dast-compose.override.json"
@@ -789,15 +780,16 @@ PY
       return
     fi
     if ! dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" -f "$DAST_OVERRIDE" \
-      config --format json >"$merged_json" 2>"$repo_out/dast-compose.err" \
-      || ! python3 -I "$SKILL_DIR/scripts/dast-preflight.py" check-config \
-        --input "$merged_json" --network "$network" --repo-root "$path" 2>"$repo_out/dast-preflight.err"; then
+      config --no-env-resolution --format json 2>/dev/null \
+      | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" check-config \
+        --input - --network "$network" --repo-root "$path" 2>/dev/null; then
       write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "unsafe compose" \
         "merged compose configuration failed isolation checks"
       dast_cleanup; trap - INT TERM
       _warn dast "$repo" "NOT scanned: unsafe compose configuration"
       return
     fi
+    DAST_KIND="compose-started"
     if ! dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" -f "$DAST_OVERRIDE" \
       up -d "$service" >"$repo_out/dast-start.log" 2>&1; then
       write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "app not ready" \
@@ -806,11 +798,10 @@ PY
       _warn dast "$repo" "NOT scanned: target failed to start"
       return
     fi
-    local ids=()
     while IFS= read -r id; do [[ -n "$id" ]] && ids+=("$id"); done < <(
       dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" -f "$DAST_OVERRIDE" ps -q
     )
-    if [[ ${#ids[@]} -eq 0 ]] || ! docker inspect "${ids[@]}" >"$containers_json" 2>/dev/null; then
+    if [[ ${#ids[@]} -eq 0 ]]; then
       write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "app not ready" \
         "target containers were not found"
       dast_cleanup; trap - INT TERM
@@ -833,18 +824,13 @@ PY
       _warn dast "$repo" "NOT scanned: Dockerfile target failed to start"
       return
     fi
-    if ! docker inspect "$DAST_TARGET_CONTAINER" >"$containers_json" 2>/dev/null; then
-      write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "app not ready" \
-        "target container was not found"
-      dast_cleanup; trap - INT TERM
-      _warn dast "$repo" "NOT scanned: target container was not found"
-      return
-    fi
+    DAST_TARGET_ID="$(head -1 "$repo_out/dast-start.log")"
+    ids=("$DAST_TARGET_CONTAINER")
   fi
 
   if ! docker network inspect "$network" >"$network_json" 2>/dev/null \
-    || ! python3 -I "$SKILL_DIR/scripts/dast-preflight.py" check-runtime \
-      --containers "$containers_json" --network-json "$network_json" --network "$network" \
+    || ! docker inspect "${ids[@]}" 2>/dev/null | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" check-runtime \
+      --containers - --network-json "$network_json" --network "$network" \
       2>"$repo_out/dast-runtime.err"; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "unsafe compose" \
       "running target failed isolation checks"
@@ -855,18 +841,26 @@ PY
 
   local target_url="http://${service}:${port}${health_path}"
   local ready=false code attempt
+  local ready_deadline=$((SECONDS + 180))
   for attempt in $(seq 1 180); do
-    code="$(docker run --rm --network "$network" "$ZAP_IMAGE" \
+    (( SECONDS < ready_deadline )) || break
+    code="$(python3 -I -c 'import subprocess, sys
+try:
+    subprocess.run(sys.argv[2:], timeout=max(0, int(sys.argv[1])), check=True)
+except (subprocess.SubprocessError, OSError):
+    sys.exit(1)' "$((ready_deadline - SECONDS))" docker run --rm --network "$network" "$ZAP_IMAGE" \
       curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "$target_url" 2>/dev/null || true)"
-    if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then ready=true; break; fi
+    if (( SECONDS < ready_deadline )) && [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then ready=true; break; fi
     sleep 1
   done
   if [[ "$ready" != "true" ]]; then
-    if [[ "$DAST_KIND" == "compose" ]]; then
+    if [[ "$DAST_KIND" == "compose-started" ]]; then
       dast_compose --project-directory "$path" -p "$project" -f "$DAST_COMPOSE_FILE" -f "$DAST_OVERRIDE" \
-        logs --tail 50 "$service" >"$repo_out/dast-target.log" 2>&1 || true
+        logs --tail 50 "$service" 2>&1 | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream \
+          >"$repo_out/dast-target.log" || true
     else
-      docker logs --tail 50 "$DAST_TARGET_CONTAINER" >"$repo_out/dast-target.log" 2>&1 || true
+      docker logs --tail 50 "$DAST_TARGET_CONTAINER" 2>&1 | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" \
+        redact-stream >"$repo_out/dast-target.log" || true
     fi
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 false "app not ready" \
       "readiness probe timed out"
@@ -877,6 +871,7 @@ PY
 
   local scan_script="zap-baseline.py"
   local scan_target="$target_url"
+  if [[ "$PROFILE" != "deep" ]]; then scan_target="http://${service}:${port}/"; fi
   local scan_format=()
   if [[ "$PROFILE" == "deep" ]]; then
     scan_script="zap-full-scan.py"
@@ -900,16 +895,7 @@ PY
   else
     zap_args+=(-m "$timeout_minutes")
   fi
-  local exclude_regex
-  exclude_regex="$(python3 -I - "$exclusions_json" <<'PY'
-import json
-import re
-import sys
-print("|".join("(?:%s)" % re.escape(x) for x in json.loads(sys.argv[1])))
-PY
-)"
   local zap_config="-addonupdate false"
-  [[ -n "$exclude_regex" ]] && zap_config="$zap_config -config globalexcludeurl.url_list.url.regex=$exclude_regex"
   zap_args+=(-z "$zap_config")
 
   local auth_header="" auth_value=""
@@ -924,11 +910,13 @@ PY
   local zap_hook="$SKILL_DIR/scripts/dast-zap-hooks.py"
   zap_args+=(--hook /zap/wrk/dast-zap-hooks.py)
 
-  if ! docker create --name "$DAST_ZAP_CONTAINER" --network "$network" \
+  if ! DAST_ZAP_ID="$(docker create --name "$DAST_ZAP_CONTAINER" --network "$network" \
     --tmpfs /zap/wrk:rw,noexec,nosuid,nodev,size=256m "$ZAP_IMAGE" sleep 86400 \
-    >"$repo_out/dast-zap-create.log" 2>&1 \
+    2>"$repo_out/dast-zap-create.log")" \
     || ! docker start "$DAST_ZAP_CONTAINER" >/dev/null 2>&1 \
     || ! dast_copy_into_zap "$zap_runner" /zap/wrk/dast-zap-runner.py \
+    || ! docker exec "$DAST_ZAP_CONTAINER" mkdir -p /zap/wrk/lib \
+    || ! dast_copy_into_zap "$SKILL_DIR/scripts/lib/dast_artifacts.py" /zap/wrk/lib/dast_artifacts.py \
     || ! dast_copy_into_zap "$zap_hook" /zap/wrk/dast-zap-hooks.py; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
       "could not create isolated ZAP container"
@@ -947,7 +935,8 @@ PY
 
   _log dast "$repo" "Running ZAP $mode scan against local Docker target..."
   printf '%s\0%s\0%s\0' "$auth_header" "$auth_value" "$service" \
-    | docker exec -i "$DAST_ZAP_CONTAINER" python3 /zap/wrk/dast-zap-runner.py "${zap_args[@]}" 2>&1 \
+    | docker exec -i -e "DAST_DEADLINE_SECONDS=$((timeout_minutes * 60))" -e "DAST_EXCLUDE_PATHS=$exclusions_json" \
+        -e "DAST_ORIGIN=http://${service}:${port}" "$DAST_ZAP_CONTAINER" python3 /zap/wrk/dast-zap-runner.py "${zap_args[@]}" 2>&1 \
     | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream \
       >"$repo_out/dast-zap-exec.log.partial"
   local pipe_rc=("${PIPESTATUS[@]}")
@@ -971,8 +960,8 @@ PY
 
   local zap_result
   zap_result="$(docker exec "$DAST_ZAP_CONTAINER" cat /zap/wrk/result.json 2>/dev/null || true)"
-  local zap_rc redaction_ok report_exists urls_crawled
-  read -r zap_rc redaction_ok report_exists urls_crawled < <(python3 -I - "$zap_result" <<'PY'
+  local zap_rc redaction_ok report_exists urls_crawled zap_error
+  read -r zap_rc redaction_ok report_exists urls_crawled zap_error < <(python3 -I - "$zap_result" <<'PY'
 import json
 import sys
 try:
@@ -982,6 +971,10 @@ try:
         "true" if data.get("redaction_ok") else "false",
         "true" if data.get("report_exists") else "false",
         max(0, int(data.get("urls_crawled", 0))),
+        data["error"] if data.get("error") in {
+            step + ":" + err for step in ("scan", "zap.json", "zap.html", "zap-output.log", "coverage")
+            for err in ("TimeoutExpired", "FileNotFoundError", "ValueError", "UnicodeDecodeError", "JSONDecodeError")
+        } else "invalid-output",
     )
 except (TypeError, ValueError, json.JSONDecodeError):
     print("3 false false 0")
@@ -990,12 +983,12 @@ PY
   if [[ "$redaction_ok" != "true" ]]; then
     rm -f "$repo_out/zap.json" "$repo_out/zap.html" "$repo_out/zap-output.log"
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
-      "artifact redaction failed"
+      "isolated scan or artifact validation failed ($zap_error)"
     dast_cleanup; trap - INT TERM
-    _warn dast "$repo" "NOT scanned: artifact redaction failed"
+    _warn dast "$repo" "NOT scanned: isolated scan or artifact validation failed ($zap_error)"
     return
   fi
-  if [[ $zap_rc -gt 2 || "$report_exists" != "true" ]]; then
+  if [[ $zap_rc -lt 0 || $zap_rc -gt 2 || "$report_exists" != "true" || $urls_crawled -lt 1 ]]; then
     write_dast_meta "$repo" "$mode" "$service" "$port" "$started" "$(iso_now)" 0 "$auth_used" "scanner error" \
       "ZAP failed or did not write zap.json"
     dast_cleanup; trap - INT TERM
@@ -1006,7 +999,7 @@ PY
   local artifact extract_rc stream_rc
   for artifact in zap.json zap.html zap-output.log; do
     docker exec "$DAST_ZAP_CONTAINER" cat "/zap/wrk/$artifact" 2>/dev/null \
-      | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream \
+      | python3 -I "$SKILL_DIR/scripts/dast-preflight.py" redact-stream --artifact "$artifact" \
         >"$repo_out/$artifact.partial"
     pipe_rc=("${PIPESTATUS[@]}")
     extract_rc="${pipe_rc[0]:-1}"

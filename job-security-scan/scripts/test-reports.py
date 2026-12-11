@@ -387,7 +387,7 @@ class GenerateTests(TempDirCase):
             "auth_used": True,
             "status": "completed",
         }))
-        (run / "api" / "zap.json").write_text('{"site":[]}')
+        (run / "api" / "zap.json").write_text('{"site":[{"@name":"http://app:8080","alerts":[]}]}')
         (run / "api" / "zap.html").write_text("<html>ok</html>")
         cfg = self.put("repository.md", "---\nteam: acme\norg: acme-org\n---\n")
         r = subprocess.run([sys.executable, "-I", str(GENERATE), "--results-dir", str(run), "--config", str(cfg),
@@ -400,6 +400,14 @@ class GenerateTests(TempDirCase):
         page = (run / "security-report.html").read_text()
         self.assertIn("Dynamic scan (ZAP)", page)
         self.assertIn("api/zap.html", page)
+        (run / "api" / "zap.json").write_text("{")
+        r = subprocess.run([sys.executable, "-I", str(GENERATE), "--results-dir", str(run), "--config", str(cfg),
+                            "--out-dir", str(run), "--workspace", str(self.tmp)], capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        page = (run / "security-report.html").read_text()
+        self.assertIn("Scan incomplete", page)
+        self.assertNotIn("All Clean", page)
+        self.assertIn("DAST incomplete", (run / "SUMMARY.md").read_text())
 
 
 def run_dirs(root):

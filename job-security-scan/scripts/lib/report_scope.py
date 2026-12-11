@@ -45,7 +45,7 @@ def filter_changed(findings, changed):
     for f in findings:
         repo = f.get("repo")
         files = changed.get(repo)
-        if repo == HOST_LABEL or repo not in changed or files is None:
+        if f.get("type") == "dast" or repo == HOST_LABEL or repo not in changed or files is None:
             kept.append(f)
             continue
         path = _norm(f.get("file"))

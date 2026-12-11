@@ -11,7 +11,7 @@ import baseline
 import report_model
 from report_model import SEVERITIES, SCHEMA_VERSION, FINDING_KEYS, effective_severity  # noqa: F401 (re-export)
 
-STATUS_EMOJI = {"red": "🔴", "yellow": "🟡", "green": "🟢"}
+STATUS_EMOJI = {"red": "🔴", "yellow": "🟡", "green": "🟢", "incomplete": "DAST incomplete"}
 VERDICT_LABEL = {"confirmed": "✅ confirmed", "needs_validation": "❓ needs validation", "rejected": "🚫 dismissed"}
 
 

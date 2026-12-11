@@ -224,7 +224,9 @@ Nuclei are not supported.
 
 DAST writes `zap.json`, `zap.html`, `zap-output.log`, and `dast-meta.json` under the repo's run folder.
 Skipped, unsafe, unavailable, interrupted, and scanner-error states are reported as "NOT scanned" and do not
-count as clean coverage.
+count as clean coverage. Completion requires readable JSON and HTML and observed URLs at the configured
+service and port. The passive spider starts at `/`; `health-path` is only its readiness probe.
+If Compose cannot render unresolved `env_file` paths for preflight, the runner refuses to start the project.
 
 ## Phase 9 — Verify Findings (agent step)
 

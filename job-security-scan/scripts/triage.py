@@ -49,6 +49,7 @@ import report_model    # noqa: E402
 import report_store    # noqa: E402
 import report_schema   # noqa: E402
 from sanitize import redact  # noqa: E402
+from dast_artifacts import clean_artifact
 
 CONTEXT = 15
 MAX_LINE = 400
@@ -64,6 +65,8 @@ CREDENTIAL_NAME = re.compile(r"(^\.env(\..*)?$|^\.npmrc$|^\.pypirc$|^\.netrc$|^\
 BATCH_SIZE = 10
 DEFAULT_LIMIT = 25
 MAX_GROUP_LOCATIONS = 50
+PASSIVE_HEADER_COOKIE_RULES = {"ZAP-%d" % n for n in (10010, 10011, 10015, 10016, 10019, 10020, 10021,
+                                                        10035, 10038, 10054, 10055, 10063)}
 _SEV_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 MAX_INDEX_BYTES = 64 * 1024 * 1024
 MAX_RECORD_BYTES = 64 * 1024
@@ -129,7 +132,8 @@ def group_key(f, grouping=True):
     """Findings sharing a key have one root cause in one repo and get one verifier and one verdict."""
     if grouping and f.get("type") in report_model.DEPENDENCY_TYPES and f.get("rule_id") and f.get("package"):
         return ("dependency", f["repo"], f["rule_id"], f["package"], f.get("installed_version") or "")
-    if grouping and f.get("type") == "dast" and f.get("rule_id"):
+    # Known passive cookie and response-header checks only. Unknown rules stay route-specific.
+    if grouping and f.get("type") == "dast" and f.get("rule_id") in PASSIVE_HEADER_COOKIE_RULES:
         return ("dast", f["repo"], f["rule_id"])
     if grouping and f.get("type") == "misconfig" and f.get("rule_id"):
         return ("misconfig", f["repo"], f["scanner"], f["rule_id"])
@@ -183,8 +187,11 @@ def cmd_queue(run_dir, limit=DEFAULT_LIMIT, repos=None, grouping=True):
                     "scanners": sorted(set(m["scanner"] for m in members)),
                     "locations": [{"fingerprint": m["fingerprint"], "file": m.get("file"), "line": m.get("line"),
                                    "scanner": m["scanner"], "http": m.get("http"), "code": _queue_code(m)}
-                                  for m in members[:MAX_GROUP_LOCATIONS]],
-                    "locations_omitted": max(0, len(members) - MAX_GROUP_LOCATIONS)}
+                                  for m in (members if f.get("type") == "dast" else members[:MAX_GROUP_LOCATIONS])],
+                    "locations_omitted": 0 if f.get("type") == "dast" else max(0, len(members) - MAX_GROUP_LOCATIONS)}
+            auth = os.environ.get("JOB_SECURITY_SCAN_DAST_AUTH_VALUE")
+            if auth and f.get("type") == "dast":
+                item = json.loads(clean_artifact(json.dumps(item).encode(), "queue.json", auth))
             items.append(item)
             index_items.append({"fingerprint": f["fingerprint"], "repo": f.get("repo"),
                                 "severity": report_model.effective_severity(f), "group_size": len(members),

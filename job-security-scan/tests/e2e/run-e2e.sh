@@ -87,7 +87,8 @@ repos:
       service: app
       port: 3000
       health-path: /notes
-      timeout-minutes: 1
+      exclude-paths: ["/excluded/.*"]
+      timeout-minutes: 2
 ---
 EOF
 
@@ -139,7 +140,7 @@ find_dast_target() {
   docker ps \
     --filter label=com.docker.compose.service=app \
     --format '{{.ID}} {{.Names}}' 2>/dev/null \
-    | awk '$2 ~ /^jss-dast-.*-audit-demo-app-1$/ { print $1; exit }'
+    | awk '$2 ~ /^jss-dast-.*-audit-demo-[a-f0-9]+-app-1$/ { print $1; exit }'
 }
 
 assert_host_port_closed() {
@@ -172,15 +173,18 @@ assert_text_absent() {
   shift
   python3 -I - "$needle" "$@" <<'PY'
 import sys
+import html
+from urllib.parse import unquote
 from pathlib import Path
 
-needle = sys.argv[1].encode()
+needle = sys.argv[1]
 found = []
 for raw in sys.argv[2:]:
     path = Path(raw)
     paths = [path] if path.is_file() else (item for item in path.rglob("*") if item.is_file())
     for item in paths:
-        if needle in item.read_bytes():
+        text = item.read_bytes().decode("utf-8", "replace")
+        if needle in html.unescape(unquote(text)):
             found.append(str(item))
 if found:
     print("credential found in: %s" % ", ".join(found[:10]))
@@ -200,8 +204,8 @@ else
   (
     cd "$WORK" || exit 1
     JOB_SECURITY_SCAN_DAST=1 \
-    JOB_SECURITY_SCAN_DAST_AUTH_HEADER=Authorization \
-    JOB_SECURITY_SCAN_DAST_AUTH_VALUE='Bearer token-alice' \
+    JOB_SECURITY_SCAN_DAST_AUTH_HEADER=Cookie \
+    JOB_SECURITY_SCAN_DAST_AUTH_VALUE='session="test&cookie"' \
       bash "$SKILL_DIR/scripts/run-scan.sh" --config "$CONFIG" --repo audit-demo --scanner dast
   ) >"$WORK/dast.log" 2>&1 &
   DAST_PID=$!
@@ -216,12 +220,19 @@ else
 
   check "DAST target container started"        test -n "$DAST_TARGET"
   if [[ -n "$DAST_TARGET" ]]; then
+    docker logs -f "$DAST_TARGET" >"$WORK/target-requests.log" 2>&1 &
+    TARGET_LOG_PID=$!
     check "DAST removed published host port"   assert_host_port_closed
     check "DAST target has no runtime egress"  assert_target_has_no_egress "$DAST_TARGET"
   fi
 
   wait "$DAST_PID" || true
   DAST_PID=""
+  if [[ -n "$DAST_TARGET" ]]; then
+    wait "$TARGET_LOG_PID" || true
+    check "baseline spider reached app root" grep -q DAST_ROOT_REQUESTED "$WORK/target-requests.log"
+    check "excluded link received no request" assert_text_absent DAST_EXCLUDED_ROUTE_REQUESTED "$WORK/target-requests.log"
+  fi
   cat "$WORK/dast.log"
   DAST_RUN="$(ls -1dt "$WORK"/security-run-* 2>/dev/null | head -1)"
   check "DAST run wrote completion metadata" python3 -I - "$DAST_RUN/audit-demo/dast-meta.json" <<'PY'
@@ -234,7 +245,19 @@ PY
   check "DAST run wrote ZAP JSON"              test -s "$DAST_RUN/audit-demo/zap.json"
   check "DAST run wrote ZAP HTML"              test -s "$DAST_RUN/audit-demo/zap.html"
   check "DAST redacted auth from persisted output" \
-    assert_text_absent 'Bearer token-alice' "$WORK/dast.log" "$DAST_RUN"
+    assert_text_absent 'test&cookie' "$WORK/dast.log" "$DAST_RUN"
+  check "real ZAP alert appears in consolidated findings" python3 -I - "$SKILL_DIR/scripts/lib" "$DAST_RUN" <<'PY'
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import report_store
+run = Path(sys.argv[2])
+raw = json.loads((run / "audit-demo/zap.json").read_text())
+rules = {"ZAP-" + str(a["pluginid"]) for s in raw["site"] for a in s["alerts"]}
+assert any(f["repo"] == "audit-demo" and f["type"] == "dast" and f["rule_id"] in rules
+           for f in report_store.load_full(run)["findings"])
+PY
   check "DAST report validates (schema v3)"    python3 -I "$SKILL_DIR/scripts/validate-report.py" "$DAST_RUN/security-report.json"
 fi
 

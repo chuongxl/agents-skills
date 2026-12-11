@@ -260,7 +260,8 @@
             "enum": [
               "red",
               "yellow",
-              "green"
+              "green",
+              "incomplete"
             ]
           },
           "counts": {
@@ -1020,7 +1021,8 @@
                 "enum": [
                   "red",
                   "yellow",
-                  "green"
+                  "green",
+                  "incomplete"
                 ]
               },
               "counts": {

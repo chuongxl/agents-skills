@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from dast_artifacts import clean_artifact
 
 DOCKER_SOCKET_PATHS = {"/var/run/docker.sock", "/run/docker.sock"}
 
@@ -93,15 +95,16 @@ def _validate_volume_mount(service_name, volume, repo_root):
 
 
 def _validate_env_file(service_name, env_file, repo_root):
+    if env_file is None:
+        return
     if isinstance(env_file, str):
         _resolve_under_repo(env_file, repo_root)
         return
     if isinstance(env_file, list):
         for item in env_file:
-            if isinstance(item, str):
-                _resolve_under_repo(item, repo_root)
-            elif isinstance(item, dict) and item.get("path"):
-                _resolve_under_repo(item["path"], repo_root)
+            _resolve_under_repo(item.get("path") if isinstance(item, dict) else item, repo_root)
+        return
+    raise UnsafeComposeError("invalid service env_file")
 
 
 def build_compose_override(services: Dict[str, Dict[str, object]], network_name: str) -> str:
@@ -119,6 +122,14 @@ def build_compose_override(services: Dict[str, Dict[str, object]], network_name:
             entry["networks"] = ["default"]
         override["services"][service_name] = entry
     return json.dumps(override, indent=2, sort_keys=True)
+
+
+def validate_source(config, repo_root):
+    for name, cfg in (config.get("volumes") or {}).items():
+        if cfg and ("name" in cfg or cfg.get("external")):
+            raise UnsafeComposeError("explicit or external volume is not allowed")
+    for name, service in config["services"].items():
+        _validate_env_file(name, service.get("env_file"), repo_root)
 
 
 def validate_compose_config(config: dict, network_name: str, repo_root: Path) -> None:
@@ -152,7 +163,7 @@ def validate_compose_config(config: dict, network_name: str, repo_root: Path) ->
             continue
         if volume_cfg.get("external"):
             raise UnsafeComposeError("external volume %s is not allowed" % name)
-        if "name" in volume_cfg:
+        if "name" in volume_cfg and volume_cfg["name"] != "%s_%s" % (network_name, name):
             raise UnsafeComposeError("explicit volume name %s is not allowed" % name)
 
     for service_name, service in services.items():
@@ -212,13 +223,21 @@ def validate_runtime(containers: List[Dict[str, object]], scan_network: dict, ne
         host_cfg = container.get("HostConfig") or {}
         if host_cfg.get("PublishAllPorts"):
             raise UnsafeComposeError("container %s has PublishAllPorts enabled" % name)
-        ports = ((container.get("NetworkSettings") or {}).get("Ports")) or {}
-        for bindings in ports.values():
-            if bindings:
-                raise UnsafeComposeError("container %s has host port bindings" % name)
+        settings = container.get("NetworkSettings") or {}
+        if any((host_cfg.get("PortBindings") or {}).values()) or any((settings.get("Ports") or {}).values()):
+            raise UnsafeComposeError("container %s has host port bindings" % name)
         attached = ((container.get("NetworkSettings") or {}).get("Networks")) or {}
         network_keys = set(attached.keys())
-        if network_keys != {network_name}:
+        mode = host_cfg.get("NetworkMode") or ""
+        if mode == "none":
+            if network_keys in (set(), {"none"}):
+                continue
+            raise UnsafeComposeError("isolated container attached to a network")
+        if mode.startswith("container:"):
+            if not network_keys and any(other is not container and other.get("Id") == mode[10:] for other in containers):
+                continue
+            raise UnsafeComposeError("container shares an unknown network namespace")
+        if mode not in ("", network_name) or network_keys != {network_name}:
             raise UnsafeComposeError("container %s is attached to disallowed networks" % name)
 
 
@@ -227,9 +246,12 @@ def redact_outputs(paths: List[Path], auth_value: str) -> None:
         return
     for path in paths:
         p = Path(path)
-        text = p.read_text(encoding="utf-8", errors="ignore")
-        if auth_value in text:
-            p.write_text(text.replace(auth_value, "[REDACTED]"), encoding="utf-8")
+        try:
+            p.write_bytes(clean_artifact(p.read_bytes(), p.name, auth_value))
+        except (ValueError, OSError):
+            for artifact in paths:
+                Path(artifact).unlink(missing_ok=True)
+            raise
 
 
 def _read_json(path):
@@ -249,6 +271,7 @@ def _build_parser():
     p_cfg.add_argument("--input", required=True)
     p_cfg.add_argument("--network", required=True)
     p_cfg.add_argument("--repo-root", required=True)
+    sub.add_parser("source-services").add_argument("--repo-root", required=True)
 
     p_runtime = sub.add_parser("check-runtime")
     p_runtime.add_argument("--containers", required=True)
@@ -257,7 +280,7 @@ def _build_parser():
 
     p_redact = sub.add_parser("redact")
     p_redact.add_argument("--file", dest="files", action="append", required=True)
-    sub.add_parser("redact-stream")
+    sub.add_parser("redact-stream").add_argument("--artifact", default="log")
     return parser
 
 
@@ -271,11 +294,16 @@ def main(argv=None):
             Path(args.output).write_text(output + "\n", encoding="utf-8")
             return 0
         if args.command == "check-config":
-            config = _read_json(args.input)
+            config = json.load(sys.stdin) if args.input == "-" else _read_json(args.input)
             validate_compose_config(config, args.network, Path(args.repo_root))
             return 0
+        if args.command == "source-services":
+            config = json.load(sys.stdin)
+            validate_source(config, Path(args.repo_root))
+            print(json.dumps({k: {"network_mode": v.get("network_mode")} for k, v in config["services"].items()}))
+            return 0
         if args.command == "check-runtime":
-            containers = _read_json(args.containers)
+            containers = json.load(sys.stdin) if args.containers == "-" else _read_json(args.containers)
             network = _read_json(args.network_json)
             if isinstance(network, list):
                 network = network[0] if network else {}
@@ -288,9 +316,7 @@ def main(argv=None):
         if args.command == "redact-stream":
             auth_value = os.environ.get("JOB_SECURITY_SCAN_DAST_AUTH_VALUE", "")
             data = sys.stdin.buffer.read()
-            if auth_value:
-                data = data.replace(auth_value.encode("utf-8"), b"[REDACTED]")
-            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.write(clean_artifact(data, args.artifact, auth_value))
             return 0
     except (UnsafeComposeError, ValueError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)

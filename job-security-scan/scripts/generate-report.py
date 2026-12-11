@@ -40,6 +40,7 @@ import sanitize        # noqa: E402
 import report_model    # noqa: E402
 import report_schema   # noqa: E402
 import report_scope    # noqa: E402
+from dast_artifacts import clean_artifact, validate_report, valid_html
 
 
 # ─── Config Parser ────────────────────────────────────────────────────────────
@@ -370,7 +371,7 @@ _LONG_HEX_SEGMENT = re.compile(r"^[0-9a-f]{24,}$", re.I)
 def _zap_normalize_path(uri):
     raw = str(uri or "").strip()
     parsed = urlsplit(raw)
-    path = parsed.path if parsed.path else raw.split("?", 1)[0].split("#", 1)[0]
+    path = parsed.path
     path = "/" + "/".join(part for part in str(path or "/").split("/") if part)
     if path == "//":
         path = "/"
@@ -378,12 +379,8 @@ def _zap_normalize_path(uri):
     for segment in path.split("/"):
         if not segment:
             continue
-        if segment.isdigit():
-            parts.append("{num}")
-        elif _UUID_SEGMENT.match(segment):
-            parts.append("{uuid}")
-        elif _LONG_HEX_SEGMENT.match(segment):
-            parts.append("{hex}")
+        if segment.isdigit() or _UUID_SEGMENT.match(segment) or _LONG_HEX_SEGMENT.match(segment):
+            parts.append("{id}")
         else:
             parts.append(segment)
     return "/" + "/".join(parts) if parts else "/"
@@ -392,8 +389,8 @@ def _zap_normalize_path(uri):
 def _zap_severity(riskcode, confidence):
     sev = _ZAP_RISK_TO_SEVERITY.get(str(riskcode or ""), "INFO")
     conf = str(confidence or "").strip().lower()
-    if conf == "low" and sev in ("HIGH", "MEDIUM"):
-        return "LOW"
+    if conf in ("low", "1") and sev == "HIGH":
+        return "MEDIUM"
     return sev
 
 
@@ -421,7 +418,9 @@ def parse_zap(repo, results_dir, workspace):
     if not json_path.exists():
         return findings
     try:
-        data = json.loads(json_path.read_text())
+        secret = os.environ.get("JOB_SECURITY_SCAN_DAST_AUTH_VALUE")
+        data = (json.loads(clean_artifact(json_path.read_bytes(), "zap.json", secret)) if secret
+                else validate_report(json.loads(json_path.read_text())))
     except Exception:
         return findings
 
@@ -429,9 +428,9 @@ def parse_zap(repo, results_dir, workspace):
     for site in data.get("site", []) if isinstance(data, dict) else []:
         for alert in site.get("alerts", []) if isinstance(site, dict) else []:
             confidence = str(alert.get("confidence", "")).strip().lower()
-            if confidence.replace("-", " ") == "false positive":
+            if confidence.replace("-", " ") in ("false positive", "0"):
                 continue
-            plugin_id = str(alert.get("pluginId") or "").strip()
+            plugin_id = str(alert.get("pluginid") or alert.get("pluginId") or "").strip()
             if not plugin_id:
                 continue
             instances = alert.get("instances") if isinstance(alert.get("instances"), list) else [{}]
@@ -456,9 +455,10 @@ def parse_zap(repo, results_dir, workspace):
                         "installed_version": "",
                         "fixed_version": "",
                         "rule_id": "ZAP-%s" % plugin_id,
-                        "title": str(alert.get("alert") or "ZAP alert"),
-                        "description": sanitize.redact(str(alert.get("description") or "")),
-                        "url": "",
+                        "title": sanitize.redact(str(alert.get("alert") or "ZAP alert")),
+                        "description": " ".join(filter(None, (sanitize.redact(str(alert.get(k) or ""))
+                                                              for k in ("desc", "solution")))),
+                        "url": "https://www.zaproxy.org/docs/alerts/%s/" % plugin_id,
                         "workspace": workspace,
                         "http": _zap_http_meta(method, path, param, alert, 1),
                     }
@@ -683,7 +683,10 @@ def build_html(doc, config, results_dir, output_path, org, workspace="."):
     def card(cls, count, label):
         return f'<div class="card {cls}"><div class="card-count">{count}</div><div class="card-label">{label}</div></div>'
 
-    if total == 0:
+    incomplete = any(r.get("status") != "completed" for r in (doc.get("run", {}).get("dast") or {}).values())
+    if total == 0 and incomplete:
+        cards_html = card("unknown", "—", "Scan incomplete")
+    elif total == 0:
         cards_html = card("clean", "✅", "All Clean")
     else:
         cards_html = "".join([
@@ -720,7 +723,8 @@ def build_html(doc, config, results_dir, output_path, org, workspace="."):
     # ── Table rows ─────────────────────────────────────────────────────────────
     rows_html = ""
     if not active:
-        rows_html = '<tr><td colspan="7" class="empty"><div class="icon">🟢</div>No findings — all repos are clean!</td></tr>'
+        rows_html = '<tr><td colspan="7" class="empty">%s</td></tr>' % (
+            "No findings reported — scan incomplete." if incomplete else "No active findings.")
     for f in sorted(findings, key=lambda x: (x.get("verdict") == "rejected",
                                              severity_order(report_formats.effective_severity(x)))):
         f = dict(f, workspace=workspace)
@@ -892,14 +896,14 @@ def load_dast_status(results_dir, repos):
     out = {}
     for repo in repos:
         meta_path = Path(results_dir) / repo / "dast-meta.json"
-        if not meta_path.is_file():
+        if not meta_path.is_file() and not meta_path.with_name("zap.json").exists():
             continue
         try:
             meta = json.loads(meta_path.read_text())
-        except Exception:
-            continue
+        except (ValueError, OSError):
+            meta = {}
         if not isinstance(meta, dict):
-            continue
+            meta = {}
         row = {
             "mode": str(meta.get("mode") or ""),
             "service": str(meta.get("service") or ""),
@@ -907,7 +911,7 @@ def load_dast_status(results_dir, repos):
             "duration_seconds": _as_int(meta.get("duration_seconds"), default=0, minimum=0),
             "urls_crawled": _as_int(meta.get("urls_crawled"), default=0, minimum=0),
             "auth_used": bool(meta.get("auth_used")),
-            "status": str(meta.get("status") or ""),
+            "status": str(meta.get("status") or "scanner error"),
         }
         if row["duration_seconds"] == 0:
             secs = _iso_seconds(meta.get("started_at"), meta.get("ended_at"))
@@ -917,6 +921,18 @@ def load_dast_status(results_dir, repos):
         if reason:
             row["reason"] = reason[:500]
         artifact = Path(results_dir) / repo / "zap.html"
+        if row["status"] == "completed":
+            try:
+                validate_report(json.loads(meta_path.with_name("zap.json").read_text()),
+                                "http://%s:%s" % (row["service"], row["port"]))
+                if not row["urls_crawled"]:
+                    raise ValueError("no observed target URLs")
+                if not valid_html(artifact.read_text()):
+                    raise ValueError("incomplete HTML")
+                if row["mode"] not in ("baseline", "full", "api"):
+                    raise ValueError("unknown scan mode")
+            except (OSError, ValueError):
+                row.update(status="scanner error", reason="Missing or invalid ZAP report")
         if artifact.is_file():
             row["artifact"] = "%s/zap.html" % repo
         out[repo] = row

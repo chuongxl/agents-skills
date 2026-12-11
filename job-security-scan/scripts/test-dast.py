@@ -299,6 +299,13 @@ class PreflightTests(unittest.TestCase):
     def test_validate_compose_accepts_expose(self):
         self.mod.validate_compose_config(self.safe_config(), "scan-net", self.repo_root)
 
+    def test_expanded_volume_allowed_but_explicit_source_name_rejected(self):
+        config = self.safe_config()
+        config["volumes"] = {"cache": {"name": "scan-net_cache"}}
+        self.mod.validate_compose_config(config, "scan-net", self.repo_root)
+        with self.assertRaises(self.mod.UnsafeComposeError):
+            self.mod.validate_source(config, self.repo_root)
+
     def test_validate_compose_rejects_published_ports(self):
         self.assert_unsafe_compose({"ports": ["127.0.0.1:8080:8080"]})
 
@@ -424,6 +431,18 @@ class PreflightTests(unittest.TestCase):
     def test_validate_runtime_rejects_non_internal_scan_network(self):
         self.assert_unsafe_runtime(network={"Name": "scan-net", "Internal": False})
 
+    def test_namespace_and_hostconfig_ports(self):
+        records = json.loads((DAST_FIXTURES / "inspect-safe.json").read_text())
+        records[0]["Id"] = "app-id"
+        records.extend([{"HostConfig": {"NetworkMode": "none"}, "NetworkSettings": {"Networks": {"none": {}}}},
+                        {"HostConfig": {"NetworkMode": "container:app-id"}, "NetworkSettings": {"Networks": {}}}])
+        network = {"Internal": True}
+        self.mod.validate_runtime(records, network, "scan-net")
+        for field, value in [("NetworkMode", "container:outsider"), ("PortBindings", {"80/tcp": [{}]})]:
+            with self.subTest(field=field), self.assertRaises(self.mod.UnsafeComposeError):
+                self.mod.validate_runtime(records[:-1] + [dict(records[-1], HostConfig={
+                    **records[-1]["HostConfig"], field: value})], network, "scan-net")
+
     def test_validate_runtime_rejects_unsafe_fixture(self):
         records = json.loads((DAST_FIXTURES / "inspect-unsafe.json").read_text())
         with self.assertRaises(self.mod.UnsafeComposeError):
@@ -440,6 +459,23 @@ class PreflightTests(unittest.TestCase):
         self.assertNotIn(auth, html_path.read_text())
         self.assertIn("[REDACTED]", json_path.read_text())
         self.assertIn("[REDACTED]", html_path.read_text())
+
+    def test_serialized_and_nested_encoded_cookie_is_not_persisted(self):
+        secret = 'session="a&b"'
+        for ext, raw in [("json", json.dumps({"v": secret, "nested": "session=&quot;a&amp;b&quot;"})),
+                         ("html", "<html>session=&#34;a&#38;b&#34;</html>")]:
+            p = self.tmp / ("test." + ext)
+            p.write_text(raw)
+            self.mod.redact_outputs([p], secret)
+            self.assertNotIn("session", p.read_text())
+
+    def test_bad_json_redaction_discards_all_artifacts(self):
+        paths = [self.tmp / "one.html", self.tmp / "bad.json"]
+        for path in paths:
+            path.write_text("<html>session=secret</html>")
+        with self.assertRaises(ValueError):
+            self.mod.redact_outputs(paths, "session=secret")
+        self.assertFalse(any(p.exists() for p in paths))
 
     def run_cli(self, *args, env=None):
         local_env = os.environ.copy()
@@ -515,7 +551,7 @@ class ZapRunnerTests(unittest.TestCase):
             """import os
 from pathlib import Path
 secret = os.environ["ZAP_AUTH_HEADER_VALUE"]
-Path("zap.json").write_text('{"secret": "%s"}' % secret)
+Path("zap.json").write_text('{"site":[{"@name":"http://app:8080","alerts":[]}],"secret": "%s"}' % secret)
 Path("zap.html").write_text("<html>%s</html>" % secret)
 Path("urls-crawled.txt").write_text("7")
 print(secret)
@@ -536,6 +572,18 @@ print(secret)
         result = json.loads((self.tmp / "result.json").read_text())
         self.assertTrue(result["redaction_ok"])
         self.assertEqual(result["urls_crawled"], 7)
+
+    def test_deadline_kills_stalled_scan_without_publishing(self):
+        started = time.monotonic()
+        subprocess.run([sys.executable, "-I", str(DAST_ZAP_RUNNER), "--", sys.executable, "-c",
+                        "import time; time.sleep(20)"], input=b"", check=True, timeout=5,
+                       env={**os.environ, "JOB_SECURITY_SCAN_DAST_WORK_DIR": str(self.tmp),
+                            "DAST_DEADLINE_SECONDS": "1"})
+        self.assertLess(time.monotonic() - started, 5)
+        result = json.loads((self.tmp / "result.json").read_text())
+        self.assertEqual(result["error"], "scan:TimeoutExpired")
+        self.assertFalse(result["redaction_ok"])
+        self.assertFalse((self.tmp / "zap-output.log").exists())
 
 
 class RunnerTests(unittest.TestCase):
@@ -693,6 +741,10 @@ elif args[:2] == ["network", "create"]:
     print(args[-1])
 elif args[:2] == ["network", "rm"]:
     pass
+elif args[:2] == ["ps", "-aq"]:
+    print("owned-container")
+elif args[:2] in (["volume", "ls"], ["network", "ls"]):
+    pass
 elif args[:2] == ["network", "inspect"]:
     print(json.dumps([{"Name": args[-1], "Internal": True}]))
 elif args and args[0] == "inspect":
@@ -726,6 +778,10 @@ elif args and args[0] == "compose" and has("config"):
         },
         "volumes": {},
     }
+    if scenario == "outside-env":
+        config["services"]["app"]["env_file"] = [{"path": "../outside.env"}]
+    if scenario == "named-volume":
+        config["volumes"] = {"cache": {"name": "unowned-volume"}}
     print(json.dumps(config))
 elif args and args[0] == "compose" and has("ps"):
     print("container-app")
@@ -761,14 +817,14 @@ elif args and args[0] == "exec":
         report_exists = scenario != "missing-report"
         if report_exists:
             redacted = "[REDACTED]" if secret else ""
-            (container / "zap.json").write_text(json.dumps({"site": [], "echo": redacted}) + "\\n")
+            (container / "zap.json").write_text(json.dumps({"site": [{"@name":"http://app:8080", "alerts": []}], "echo": redacted}) + "\\n")
             (container / "zap.html").write_text("<html>%s</html>\\n" % redacted)
             (container / "zap-output.log").write_text(redacted + "\\n")
         (container / "result.json").write_text(json.dumps({
             "zap_rc": zap_rc,
             "redaction_ok": True,
             "report_exists": report_exists,
-            "urls_crawled": 7 if scenario == "coverage" else 0,
+            "urls_crawled": 7 if scenario == "coverage" else 1,
         }))
     elif "cat" in args:
         name = Path(args[-1]).name
@@ -893,13 +949,26 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         for record in compose:
             self.assertEqual(record["env"], {})
         self.assertFalse(any("up" in r["args"] for r in compose))
-        self.assert_teardown()
+        self.assertFalse(any("down" in r["args"] or r["args"][:1] == ["rm"] for r in self.docker_records()))
+        self.assertTrue(all("--no-env-resolution" in r["args"] for r in compose if "config" in r["args"]))
 
     def test_compose_override_resets_declared_ports_before_start(self):
         self.run_scan("--scanner", "dast")
         override = self.run_dir() / "svc" / "dast-compose.override.yml"
         self.assertIn("ports: !reset []", override.read_text())
         self.assertEqual(self.metadata()["status"], "completed")
+
+    def test_source_refusal_never_resolves_env_or_tears_down_unowned_resources(self):
+        for scenario in ("outside-env", "named-volume"):
+            with self.subTest(scenario=scenario):
+                self.run_scan("--scanner", "dast", scenario=scenario)
+                self.assertEqual(self.metadata()["status"], "unsafe compose")
+                args = [r["args"] for r in self.docker_records()]
+                configs = [a for a in args if "config" in a]
+                self.assertTrue(configs)
+                self.assertTrue(all("--no-env-resolution" in a and a.count("-f") == 1 for a in configs))
+                self.assertFalse(any("up" in a or "down" in a or a[:2] == ["volume", "rm"] for a in args))
+                self.docker_log.unlink()
 
     def test_readiness_timeout_records_error_logs_and_tears_down(self):
         self.run_scan("--scanner", "dast", scenario="timeout")
@@ -914,6 +983,8 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
         probes = [r["args"] for r in self.docker_records() if "curl" in r["args"]]
         self.assertTrue(probes)
         self.assertEqual(probes[0][-1], "http://app:8080/health/ready")
+        scan = next(r["args"] for r in self.docker_records() if "zap-baseline.py" in r["args"])
+        self.assertEqual(scan[scan.index("-t") + 1], "http://app:8080/")
 
     def test_zap_exit_three_records_error_and_tears_down(self):
         self.run_scan("--scanner", "dast", scenario="zap-error")
@@ -1082,7 +1153,7 @@ class ReportTests(unittest.TestCase):
             payload["reason"] = reason
         (out / "dast-meta.json").write_text(json.dumps(payload))
         if with_zap:
-            (out / "zap.json").write_text('{"site":[]}')
+            (out / "zap.json").write_text('{"site":[{"@name":"http://app:8080","alerts":[]}]}')
             (out / "zap.html").write_text("<html>zap</html>\n")
 
     def test_scanner_coverage_uses_completed_dast_meta_only(self):
@@ -1107,6 +1178,16 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(coverage[repo].get("zap"), mode)
             else:
                 self.assertNotIn("zap", coverage[repo], (repo, coverage[repo]))
+
+    def test_malformed_report_never_contributes_coverage(self):
+        for name, value in [("zap.json", "{"), ("zap.json", '{"site":[]}'), ("zap.json", '{"site":[{}]}'),
+                            ("zap.json", '{"site":[{"@name":"http://other:8080","alerts":[]}]}'), ("zap.html", "<html>")]:
+            with self.subTest(value=value):
+                self.write_dast_meta("svc", "completed", with_zap=True)
+                (self.results / "svc" / name).write_text(value)
+                self.assertNotIn("zap", self.generate_report.scanner_coverage(self.results, ["svc"])["svc"])
+                self.assertEqual(self.generate_report.load_dast_status(self.results, ["svc"])["svc"]["status"],
+                                 "scanner error")
 
     def test_non_completed_dast_does_not_mark_previous_zap_finding_fixed(self):
         repo = "svc"
@@ -1196,14 +1277,18 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(by_rule["ZAP-10011"]["severity"], "MEDIUM")
         self.assertEqual(by_rule["ZAP-10012"]["severity"], "LOW")
         self.assertEqual(by_rule["ZAP-10013"]["severity"], "INFO")
-        self.assertEqual(by_rule["ZAP-10014"]["severity"], "LOW")
+        self.assertEqual(by_rule["ZAP-10014"]["severity"], "MEDIUM")
 
         sql = by_rule["ZAP-10010"]
         self.assertEqual(sql["scanner"], "zap")
         self.assertEqual(sql["type"], "dast")
         self.assertEqual(sql["line"], 0)
-        self.assertEqual(sql["file"], "GET /api/users/{num}")
-        self.assertEqual(sql["http"]["path"], "/api/users/{num}")
+        self.assertEqual(sql["file"], "GET /api/users/{id}")
+        self.assertEqual(sql["http"]["path"], "/api/users/{id}")
+        self.assertIn("Use parameterized queries.", sql["description"])
+        self.assertIn("Possible SQL injection", sql["description"])
+        self.assertEqual(sql["url"], "https://www.zaproxy.org/docs/alerts/10010/")
+        self.assertIn(sql, self.generate_report.report_scope.filter_changed(rows, {self.repo: {"README.md"}}))
         self.assertEqual(sql["http"]["method"], "GET")
         self.assertEqual(sql["http"]["param"], "id")
         self.assertEqual(sql["http"]["instance_count"], 2)
@@ -1211,9 +1296,17 @@ class ParserTests(unittest.TestCase):
         self.assertNotIn("False Positive", "\n".join(f["title"] for f in rows))
 
         uuid_row = by_rule["ZAP-10011"]
-        self.assertEqual(uuid_row["file"], "POST /api/orders/{uuid}/confirm")
+        self.assertEqual(uuid_row["file"], "POST /api/orders/{id}/confirm")
         hex_row = by_rule["ZAP-10012"]
-        self.assertEqual(hex_row["file"], "GET /api/download/{hex}/file")
+        self.assertEqual(hex_row["file"], "GET /api/download/{id}/file")
+
+    def test_capped_title_and_text_low_confidence(self):
+        fixture = json.loads(json.dumps(self.fixture))
+        alert = fixture["site"][0]["alerts"][0]
+        alert.update(alert="Missing header " * 20, confidence="Low")
+        finding = self.parse(fixture)[0]
+        self.assertLessEqual(len(finding["title"]), 120)
+        self.assertEqual(finding["severity"], "MEDIUM")
 
     def test_parse_zap_sanitizes_and_truncates_code(self):
         rows = self.parse(self.fixture)
@@ -1343,6 +1436,13 @@ class VerificationTests(unittest.TestCase):
 
         deep = self.queue(self.make_run("deep", findings, "security-run-deep"))
         self.assertEqual(sorted(item["rule_id"] for item in deep), ["ZAP-10010", "ZAP-10011"])
+
+    def test_active_routes_do_not_share_verdict(self):
+        findings = [self.dast("HIGH", "ZAP-40018", "GET", path, "id", "sample")
+                    for path in ("/users", "/invoices")]
+        queued = self.queue(self.make_run("standard", findings, "security-run-active"))
+        self.assertEqual(len(queued), 2)
+        self.assertTrue(all("group" not in item for item in queued))
 
     def test_queue_groups_passive_dast_and_keeps_all_routes_params_and_evidence(self):
         import sanitize

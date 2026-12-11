@@ -102,13 +102,16 @@ def _status(counts):
     return "green"
 
 
-def repo_summaries(findings, repos):
+def repo_summaries(findings, repos, dast=None):
     names = list(repos) + sorted({f["repo"] for f in findings} - set(repos))
     out = []
     for name in names:
         mine = [f for f in findings if f["repo"] == name]
         counts = counts_of(mine)
-        out.append({"name": name, "status": _status(counts), "counts": counts,
+        status = _status(counts)
+        if status == "green" and name in (dast or {}) and dast[name].get("status") != "completed":
+            status = "incomplete"
+        out.append({"name": name, "status": status, "counts": counts,
                     "secrets": sum(1 for f in mine if f.get("type") == "secret" and f.get("verdict") != "rejected")})
     return out
 
@@ -216,7 +219,7 @@ def build_document(findings, meta, previous=None):
                 "previous_run": prev_dir, "coverage": meta.get("coverage") or {}},
         "scanners": list(meta.get("scanners", [])),
         "counts": counts_of(rows),
-        "repos": repo_summaries(rows, meta.get("repos", [])),
+        "repos": repo_summaries(rows, meta.get("repos", []), meta.get("dast")),
         "skipped": list(meta.get("skipped", [])),
         "fixed": fixed,
         "verification": verification_summary(rows, profile),
@@ -282,6 +285,7 @@ def keep_verdicts(doc, existing):
 def refresh(doc):
     """Recompute derived fields after verdicts change (counts, repo summaries, verification)."""
     doc["counts"] = counts_of(doc["findings"])
-    doc["repos"] = repo_summaries(doc["findings"], [r["name"] for r in doc.get("repos", [])])
+    doc["repos"] = repo_summaries(doc["findings"], [r["name"] for r in doc.get("repos", [])],
+                                  doc.get("run", {}).get("dast"))
     doc["verification"] = verification_summary(doc["findings"], (doc.get("run") or {}).get("profile"))
     return doc
