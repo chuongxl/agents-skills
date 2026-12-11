@@ -22,7 +22,7 @@ PROFILES = ("quick", "standard", "deep")
 QUEUE_SEVERITIES = {"quick": (), "standard": ("CRITICAL", "HIGH"), "deep": ("CRITICAL", "HIGH", "MEDIUM")}
 DEPENDENCY_TYPES = ("vulnerability", "supply-chain")
 FINDING_KEYS = ("repo", "scanner", "type", "severity", "file", "line", "code", "package", "installed_version",
-                "fixed_version", "rule_id", "title", "description", "url")
+                "fixed_version", "rule_id", "title", "description", "url", "http")
 VERDICT_KEYS = ("fingerprint", "change", "verdict", "verified_severity", "verdict_detail", "carried")
 
 # raw output file -> scanner name, used to know which scanners actually ran for a repo
@@ -41,7 +41,16 @@ def _norm_code(code):
 def fingerprint(f):
     """16 hex chars of SHA-256 over a line-independent key (see module docstring)."""
     kind = f.get("type")
-    if kind == "secret":
+    if kind == "dast":
+        http = f.get("http") if isinstance(f.get("http"), dict) else {}
+        method = str(http.get("method") or "").upper()
+        path = str(http.get("path") or "")
+        param = str(http.get("param") or "")
+        if (not method or not path) and " " in str(f.get("file") or ""):
+            method, _, path = str(f.get("file") or "").partition(" ")
+            method = method.upper()
+        parts = (f.get("repo"), f.get("rule_id"), method, path, param)
+    elif kind == "secret":
         parts = (f.get("scanner"), f.get("rule_id"), f.get("repo"), f.get("file"), str(f.get("line") or ""))
     elif f.get("package") and (kind in DEPENDENCY_TYPES or f.get("installed_version")):
         parts = (f.get("scanner"), f.get("rule_id"), f.get("repo"), f.get("file"), f.get("package"),

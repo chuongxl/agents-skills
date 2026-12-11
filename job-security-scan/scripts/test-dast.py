@@ -1044,5 +1044,108 @@ elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
                 self.assertNotIn("Bearer secret-value", path.read_text(errors="ignore"))
 
 
+class ParserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        gen_spec = importlib.util.spec_from_file_location("generate_report", str(SKILL_DIR / "scripts" / "generate-report.py"))
+        cls.generate_report = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(cls.generate_report)
+        import report_model
+        import report_schema
+        cls.report_model = report_model
+        cls.report_schema = report_schema
+        cls.fixture = json.loads((SKILL_DIR / "tests" / "fixtures" / "payloads" / "zap-baseline.json").read_text())
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.results = self.tmp / "results"
+        self.repo = "svc"
+
+    def write_payload(self, payload):
+        out = self.results / self.repo
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "zap.json").write_text(json.dumps(payload) + "\n")
+
+    def parse(self, payload):
+        self.write_payload(payload)
+        return self.generate_report.parse_zap(self.repo, str(self.results), str(self.tmp))
+
+    def _dast_meta(self, baseline=None):
+        return {
+            "team": "t",
+            "org": "o",
+            "config": "repository.md",
+            "run_dir": str(self.tmp / "security-run-1"),
+            "scanners": ["zap"],
+            "repos": [self.repo],
+            "skipped": [],
+            "generated_at": "2026-12-11T00:00:00Z",
+            "coverage": {self.repo: ["zap"]},
+            "baseline": baseline,
+        }
+
+    def test_parse_zap_normalizes_dast_findings(self):
+        rows = self.parse(self.fixture)
+        self.assertEqual(len(rows), 5)
+        by_rule = {f["rule_id"]: f for f in rows}
+
+        self.assertEqual(by_rule["ZAP-10010"]["severity"], "HIGH")
+        self.assertEqual(by_rule["ZAP-10011"]["severity"], "MEDIUM")
+        self.assertEqual(by_rule["ZAP-10012"]["severity"], "LOW")
+        self.assertEqual(by_rule["ZAP-10013"]["severity"], "INFO")
+        self.assertEqual(by_rule["ZAP-10014"]["severity"], "LOW")
+
+        sql = by_rule["ZAP-10010"]
+        self.assertEqual(sql["scanner"], "zap")
+        self.assertEqual(sql["type"], "dast")
+        self.assertEqual(sql["line"], 0)
+        self.assertEqual(sql["file"], "GET /api/users/{num}")
+        self.assertEqual(sql["http"]["path"], "/api/users/{num}")
+        self.assertEqual(sql["http"]["method"], "GET")
+        self.assertEqual(sql["http"]["param"], "id")
+        self.assertEqual(sql["http"]["instance_count"], 2)
+        self.assertNotIn("token", sql["file"].lower())
+        self.assertNotIn("False Positive", "\n".join(f["title"] for f in rows))
+
+        uuid_row = by_rule["ZAP-10011"]
+        self.assertEqual(uuid_row["file"], "POST /api/orders/{uuid}/confirm")
+        hex_row = by_rule["ZAP-10012"]
+        self.assertEqual(hex_row["file"], "GET /api/download/{hex}/file")
+
+    def test_parse_zap_sanitizes_and_truncates_code(self):
+        rows = self.parse(self.fixture)
+        sql = [r for r in rows if r["rule_id"] == "ZAP-10010"][0]
+        self.assertLessEqual(len(sql["code"]), 120)
+        self.assertIn("...", sql["code"])
+        self.assertNotIn("Bearer secret-value", sql["code"])
+
+    def test_dast_fingerprint_ignores_evidence_text(self):
+        base = json.loads(json.dumps(self.fixture))
+        changed = json.loads(json.dumps(self.fixture))
+        changed["site"][0]["alerts"][0]["instances"][0]["evidence"] = "completely different details"
+        first = [f for f in self.parse(base) if f["rule_id"] == "ZAP-10010"][0]
+        second = [f for f in self.parse(changed) if f["rule_id"] == "ZAP-10010"][0]
+        self.assertEqual(self.report_model.fingerprint(first), self.report_model.fingerprint(second))
+
+    def test_baseline_accepts_dast_by_fingerprint(self):
+        finding = [f for f in self.parse(self.fixture) if f["rule_id"] == "ZAP-10010"][0]
+        fp = self.report_model.fingerprint(finding)
+        baseline = {
+            "path": "security-baseline.json",
+            "active": {fp: {"fingerprint": fp, "reason": "accepted"}},
+            "expired": [],
+            "invalid": [],
+        }
+        doc = self.report_model.build_document([finding], self._dast_meta(baseline=baseline))
+        self.assertEqual(doc["findings"], [])
+        self.assertEqual(doc["baseline"]["accepted"][0]["fingerprint"], fp)
+
+    def test_report_schema_accepts_dast_line_zero_http(self):
+        finding = [f for f in self.parse(self.fixture) if f["rule_id"] == "ZAP-10010"][0]
+        doc = self.report_model.build_document([finding], self._dast_meta())
+        self.assertEqual(self.report_schema.validate(doc), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

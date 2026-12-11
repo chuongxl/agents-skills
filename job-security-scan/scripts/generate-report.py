@@ -25,6 +25,7 @@ import re
 import sys
 import argparse
 import html
+from urllib.parse import urlsplit
 from datetime import datetime
 from pathlib import Path
 
@@ -361,6 +362,117 @@ def parse_trufflehog(repo, results_dir, workspace):
 
 # ─── Collect All Findings ─────────────────────────────────────────────────────
 
+_ZAP_RISK_TO_SEVERITY = {"3": "HIGH", "2": "MEDIUM", "1": "LOW", "0": "INFO"}
+_UUID_SEGMENT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
+_LONG_HEX_SEGMENT = re.compile(r"^[0-9a-f]{24,}$", re.I)
+
+
+def _zap_normalize_path(uri):
+    raw = str(uri or "").strip()
+    parsed = urlsplit(raw)
+    path = parsed.path if parsed.path else raw.split("?", 1)[0].split("#", 1)[0]
+    path = "/" + "/".join(part for part in str(path or "/").split("/") if part)
+    if path == "//":
+        path = "/"
+    parts = []
+    for segment in path.split("/"):
+        if not segment:
+            continue
+        if segment.isdigit():
+            parts.append("{num}")
+        elif _UUID_SEGMENT.match(segment):
+            parts.append("{uuid}")
+        elif _LONG_HEX_SEGMENT.match(segment):
+            parts.append("{hex}")
+        else:
+            parts.append(segment)
+    return "/" + "/".join(parts) if parts else "/"
+
+
+def _zap_severity(riskcode, confidence):
+    sev = _ZAP_RISK_TO_SEVERITY.get(str(riskcode or ""), "INFO")
+    conf = str(confidence or "").strip().lower()
+    if conf == "low" and sev in ("HIGH", "MEDIUM"):
+        return "LOW"
+    return sev
+
+
+def _zap_http_meta(method, path, param, alert, instances):
+    def as_int(value):
+        try:
+            return int(str(value).strip())
+        except (TypeError, ValueError):
+            return 0
+
+    return {
+        "method": method,
+        "path": path,
+        "param": str(param or ""),
+        "cwe": as_int(alert.get("cweid")),
+        "wasc": as_int(alert.get("wascid")),
+        "instance_count": max(1, int(instances)),
+    }
+
+
+def parse_zap(repo, results_dir, workspace):
+    """Parse ZAP baseline/full/api JSON output."""
+    findings = []
+    json_path = Path(results_dir) / repo / "zap.json"
+    if not json_path.exists():
+        return findings
+    try:
+        data = json.loads(json_path.read_text())
+    except Exception:
+        return findings
+
+    grouped = {}
+    for site in data.get("site", []) if isinstance(data, dict) else []:
+        for alert in site.get("alerts", []) if isinstance(site, dict) else []:
+            confidence = str(alert.get("confidence", "")).strip().lower()
+            if confidence.replace("-", " ") == "false positive":
+                continue
+            plugin_id = str(alert.get("pluginId") or "").strip()
+            if not plugin_id:
+                continue
+            instances = alert.get("instances") if isinstance(alert.get("instances"), list) else [{}]
+            for instance in instances:
+                if not isinstance(instance, dict):
+                    continue
+                method = str(instance.get("method") or "GET").upper()
+                path = _zap_normalize_path(instance.get("uri") or alert.get("url") or "")
+                param = str(instance.get("param") or "")
+                key = (plugin_id, method, path, param)
+                if key not in grouped:
+                    message = " ".join(
+                        part for part in [
+                            alert.get("description"),
+                            alert.get("solution"),
+                            instance.get("evidence"),
+                        ] if part
+                    )
+                    grouped[key] = {
+                        "repo": repo,
+                        "scanner": "zap",
+                        "type": "dast",
+                        "severity": _zap_severity(alert.get("riskcode"), alert.get("confidence")),
+                        "file": "%s %s" % (method, path),
+                        "line": 0,
+                        "code": sanitize.redact(message),
+                        "package": "",
+                        "installed_version": "",
+                        "fixed_version": "",
+                        "rule_id": "ZAP-%s" % plugin_id,
+                        "title": str(alert.get("alert") or "ZAP alert"),
+                        "description": sanitize.redact(str(alert.get("description") or "")),
+                        "url": "",
+                        "workspace": workspace,
+                        "http": _zap_http_meta(method, path, param, alert, 1),
+                    }
+                else:
+                    grouped[key]["http"]["instance_count"] += 1
+    findings.extend(grouped.values())
+    return findings
+
 def parse_advisories(repo, results_dir, workspace):
     """Parse match.py output (vendor-first advisory engine)."""
     findings = []
@@ -432,7 +544,7 @@ def collect_audit(results_dir, repos, workspace):
 
 def collect_findings(results_dir, repos, workspace):
     parsers = [parse_gitleaks, parse_trufflehog, parse_trivy, parse_semgrep, parse_hadolint, parse_osv,
-               parse_advisories]
+               parse_advisories, parse_zap]
     all_findings = []
     for repo in repos:
         for parser in parsers:
