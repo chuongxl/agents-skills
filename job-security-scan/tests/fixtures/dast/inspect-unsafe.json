@@ -1,0 +1,26 @@
+[
+  {
+    "Name": "/app",
+    "HostConfig": {
+      "PublishAllPorts": true
+    },
+    "NetworkSettings": {
+      "Ports": {
+        "8080/tcp": [
+          {
+            "HostIp": "0.0.0.0",
+            "HostPort": "49152"
+          }
+        ]
+      },
+      "Networks": {
+        "scan-net": {
+          "NetworkID": "safe-network-id"
+        },
+        "bridge": {
+          "NetworkID": "bridge-id"
+        }
+      }
+    }
+  }
+]
