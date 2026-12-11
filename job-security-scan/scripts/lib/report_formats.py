@@ -206,8 +206,14 @@ def render_markdown(doc):
     out += _dast_section(doc)
     out += _changes_section(doc)
     active = [f for f in doc["findings"] if f.get("verdict") != "rejected"]
+    dast = (run.get("dast") or {}) if isinstance(run.get("dast"), dict) else {}
+    incomplete_dast = sorted(repo for repo, item in dast.items()
+                             if isinstance(item, dict) and _text(item.get("status")).strip().lower() != "completed")
     if not active:
-        out += ["", "**No findings** — every scanned repo is clean.", ""]
+        if incomplete_dast:
+            out += ["", "**No findings yet** — DAST did not complete for: %s." % _text(", ".join(incomplete_dast)), ""]
+        else:
+            out += ["", "**No findings** — every scanned repo is clean.", ""]
     non_secret = [f for f in active if f.get("type") != "secret"]
     for heading, sevs in SECTIONS:
         rows = [f for f in non_secret if effective_severity(f) in sevs]
