@@ -6,8 +6,8 @@ description: |
   (obra/superpowers skills library). Handles provider setup and auto-install, Jira/GitHub
   issue intake, spec/design, implementation, a speckit-code-review remediation loop until
   pass, human review (default) or YOLO commit and push, optional Stage 05 verification, and a
-  Stage 06 that completes the spec and opens a draft pull request behind its own approval gate
-  (default mode) or authorized by --yolo. Use when a feature must go from requirement to
+  Stage 06 that completes the spec and opens a pull request ready for review behind its own
+  approval gate (default mode) or authorized by --yolo. Use when a feature must go from requirement to
   committed, PR-ready implementation in one run, or to push a fix to an existing open PR
   (--pr-fix).
 compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/ (/opt/data/skills/ in Docker). Requires git, bash, and Node.js >=22.13; network access for Jira/GitHub issue intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes uses a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # Speckit Auto
@@ -137,8 +137,7 @@ one, also drop its `loaded_guidelines` cache entry so a later stage knows to re-
 - **YOLO** (`--yolo`): no human checkpoints; Stage 02 interactions, Stage 04 human review, the
   Stage 05 confirmation, and the Stage 06 `pr-publish` gate are skipped, with an auto-generated
   commit message and a verification result auto-assessed against the spec (a mismatch loops back
-  to Stage 03 instead of continuing). YOLO authorizes opening a draft pull
-  request on its own.
+  to Stage 03 instead of continuing). YOLO authorizes opening a pull request ready for review.
 
 Stages 04 and 06 run in both modes — Stage 06 (commit verification artifacts, mark spec completed,
 push, offer the PR) is never skipped by mode — unless an earlier stage hard-fails and stops the
