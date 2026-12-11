@@ -443,13 +443,7 @@ def parse_zap(repo, results_dir, workspace):
                 param = str(instance.get("param") or "")
                 key = (plugin_id, method, path, param)
                 if key not in grouped:
-                    message = " ".join(
-                        part for part in [
-                            alert.get("description"),
-                            alert.get("solution"),
-                            instance.get("evidence"),
-                        ] if part
-                    )
+                    evidence = str(instance.get("evidence") or "")
                     grouped[key] = {
                         "repo": repo,
                         "scanner": "zap",
@@ -457,7 +451,7 @@ def parse_zap(repo, results_dir, workspace):
                         "severity": _zap_severity(alert.get("riskcode"), alert.get("confidence")),
                         "file": "%s %s" % (method, path),
                         "line": 0,
-                        "code": sanitize.redact(message),
+                        "code": sanitize.redact(evidence),
                         "package": "",
                         "installed_version": "",
                         "fixed_version": "",
