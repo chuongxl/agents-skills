@@ -24,6 +24,7 @@ TRUFFLEHOG_VERSION="3.99.7"
 HADOLINT_VERSION="2.15.1"
 OSV_SCANNER_VERSION="2.7.0"
 SEMGREP_VERSION="1.183.0"
+ZAP_IMAGE_REPOSITORY="ghcr.io/zaproxy/zaproxy:stable"
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$SKILL_DIR/assets/repository.md"
@@ -95,6 +96,31 @@ verify_version() {
   else
     fail "$tool" "found version ${got:-unknown}, pinned is $want (set JOB_SECURITY_SCAN_ALLOW_VERSION_DRIFT=1 to accept after checking the release)"
   fi
+}
+
+install_zap_image() {
+  local digest image repo_digests
+  digest="$(awk -v a="$ZAP_IMAGE_REPOSITORY" '$1 !~ /^#/ && NF==2 && $2==a {print $1; exit}' "$CHECKSUMS" 2>/dev/null)"
+  if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+    fail "zap" "no pinned image digest for $ZAP_IMAGE_REPOSITORY in $CHECKSUMS"
+    return
+  fi
+  image="${ZAP_IMAGE_REPOSITORY}@sha256:${digest}"
+  if ! command -v docker >/dev/null 2>&1; then
+    fail "zap" "Docker is required for configured DAST repositories; Docker was not installed"
+    return
+  fi
+  log "Pulling pinned ZAP image $image..."
+  if ! docker pull "$image" >/dev/null; then
+    fail "zap" "could not pull the pinned image"
+    return
+  fi
+  repo_digests="$(docker image inspect --format '{{json .RepoDigests}}' "$image" 2>/dev/null || true)"
+  if [[ "$repo_digests" != *"@sha256:${digest}"* ]]; then
+    fail "zap" "pulled image digest did not match the pin"
+    return
+  fi
+  echo "  ✅ ZAP image ready ($image)"
 }
 
 # install_tarball <tool> <pinned-version> <url> <asset>   - binary named <tool> inside a .tar.gz
@@ -203,6 +229,13 @@ elif [[ "$OS" == "Darwin" ]]; then brew_install osv-scanner osv-scanner "$OSV_SC
 elif need_linux_arch osv-scanner; then
   a="osv-scanner_linux_${ARCH_GO}"; r="$GH/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}"
   install_binary osv-scanner "$OSV_SCANNER_VERSION" "$r/$a" "$a"
+fi
+
+# 7. OWASP ZAP — Docker image only, and only for repositories configured for DAST
+if [[ ${#DAST_REPOS[@]} -gt 0 ]]; then
+  install_zap_image
+else
+  skip "ZAP image"
 fi
 
 echo ""

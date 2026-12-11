@@ -3,15 +3,18 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 PARSE_CONFIG = SKILL_DIR / "scripts" / "parse-config.py"
 DAST_PREFLIGHT = SKILL_DIR / "scripts" / "dast-preflight.py"
+RUN_SCAN = SKILL_DIR / "scripts" / "run-scan.sh"
 DAST_FIXTURES = SKILL_DIR / "tests" / "fixtures" / "dast"
 
 
@@ -482,6 +485,386 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(r_redact.returncode, 0, r_redact.stderr)
         self.assertNotIn("Bearer value-123", report_json.read_text())
         self.assertNotIn("Bearer value-123", report_html.read_text())
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.repo = self.tmp / "svc"
+        self.repo.mkdir()
+        (self.repo / "compose.yml").write_text(
+            "services:\n  app:\n    image: example/app\n    ports:\n      - 8080:8080\n"
+        )
+        self.config = self.tmp / "repository.md"
+        self.fake_bin = self.tmp / "bin"
+        self.fake_bin.mkdir()
+        self.docker_log = self.tmp / "docker.jsonl"
+        self.write_config(with_dast=True)
+        self.write_fake_docker()
+        self.write_fake_sleep()
+
+    def write_config(self, with_dast=True):
+        dast = """
+    dast:
+      compose-file: compose.yml
+      service: app
+      port: 8080
+      timeout-minutes: 1
+      exclude-paths: [/logout]
+""" if with_dast else ""
+        self.config.write_text(
+            """---
+team: test
+org: example
+monorepo-root: %s
+repos:
+  - name: svc
+    active: true
+    has-dockerfile: true
+%s
+---
+""" % (self.tmp, dast)
+        )
+
+    def write_dockerfile_config(self):
+        (self.repo / "Dockerfile").write_text("FROM scratch\n")
+        self.config.write_text(
+            """---
+team: test
+org: example
+monorepo-root: %s
+repos:
+  - name: svc
+    active: true
+    has-dockerfile: true
+    dast:
+      port: 8080
+---
+""" % self.tmp
+        )
+
+    def write_openapi_config(self):
+        (self.repo / "api.yaml").write_text("openapi: 3.0.0\n")
+        self.config.write_text(
+            """---
+team: test
+org: example
+monorepo-root: %s
+repos:
+  - name: svc
+    active: true
+    has-dockerfile: true
+    dast:
+      compose-file: compose.yml
+      service: app
+      port: 8080
+      openapi: api.yaml
+---
+""" % self.tmp
+        )
+
+    def write_fake_sleep(self):
+        sleep = self.fake_bin / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+
+    def write_fake_docker(self):
+        docker = self.fake_bin / "docker"
+        docker.write_text(
+            """#!/usr/bin/env python3
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+args = sys.argv[1:]
+base = Path(__file__).resolve().parent.parent
+scenario_path = base / "fake-scenario"
+scenario = scenario_path.read_text().strip() if scenario_path.exists() else "success"
+log_path = base / "docker.jsonl"
+project = args[args.index("-p") + 1] if "-p" in args else ""
+record = {
+    "args": args,
+    "env": {
+        key: os.environ.get(key)
+        for key in (
+            "HOST_SENTINEL",
+            "JOB_SECURITY_SCAN_DAST_AUTH_HEADER",
+            "JOB_SECURITY_SCAN_DAST_AUTH_VALUE",
+        )
+        if key in os.environ
+    },
+}
+with log_path.open("a") as handle:
+    handle.write(json.dumps(record) + "\\n")
+
+def has(value):
+    return value in args
+
+if args[:3] == ["compose", "version", "--short"]:
+    print("2.23.0" if scenario == "old-compose" else "2.24.4")
+elif args[:2] == ["network", "create"]:
+    (base / "fake-network").write_text(args[-1])
+    print(args[-1])
+elif args[:2] == ["network", "rm"]:
+    pass
+elif args[:2] == ["network", "inspect"]:
+    print(json.dumps([{"Name": args[-1], "Internal": True}]))
+elif args and args[0] == "inspect":
+    network = (base / "fake-network").read_text().strip()
+    print(json.dumps([{
+        "Name": "/app",
+        "HostConfig": {"PublishAllPorts": False},
+        "NetworkSettings": {"Ports": {}, "Networks": {network: {}}},
+    }]))
+elif args and args[0] == "compose" and has("config"):
+    merged = args.count("-f") > 1
+    override = Path(args[args.index("-f", args.index("-f") + 1) + 1]) if merged else None
+    reset_ports = bool(override and "!reset" in override.read_text())
+    config = {
+        "services": {
+            "app": {
+                "image": "example/app",
+                "ports": (
+                    ["127.0.0.1:8080:8080"]
+                    if not merged or scenario == "unsafe" or not reset_ports
+                    else []
+                ),
+                "networks": {"default": {}},
+            }
+        },
+        "networks": {
+            "default": {
+                "external": True,
+                "name": project or "scan-net",
+            }
+        },
+        "volumes": {},
+    }
+    print(json.dumps(config))
+elif args and args[0] == "compose" and has("ps"):
+    print("container-app")
+elif args and args[0] == "compose" and has("logs"):
+    print("\\n".join("target log %d" % i for i in range(50)))
+elif args and args[0] == "compose":
+    pass
+elif args and args[0] == "run":
+    if "curl" in args:
+        print("503" if scenario == "timeout" else "200")
+    elif any(name in args for name in ("zap-baseline.py", "zap-full-scan.py", "zap-api-scan.py")):
+        mount = next((args[i + 1] for i, value in enumerate(args[:-1]) if value == "-v"), "")
+        work = Path(mount.split(":", 1)[0]) if mount else None
+        if work and scenario != "missing-report":
+            secret = os.environ.get("ZAP_AUTH_HEADER_VALUE", "")
+            (work / "zap.json").write_text(json.dumps({"site": [], "echo": secret}) + "\\n")
+            (work / "zap.html").write_text("<html>%s</html>\\n" % secret)
+            print(secret, flush=True)
+        if scenario == "interrupt":
+            (base / "scan-started").write_text("started")
+            time.sleep(30)
+        sys.exit(3 if scenario == "zap-error" else 0)
+elif args[:2] in (["rm", "-f"], ["image", "inspect"]):
+    pass
+"""
+        )
+        docker.chmod(0o755)
+
+    def runner_env(self, scenario="success", include_docker=True, opt_in=True):
+        (self.tmp / "fake-scenario").write_text(scenario)
+        path_parts = [str(self.fake_bin)] if include_docker else []
+        path_parts.extend(["/usr/bin", "/bin"])
+        env = {
+            "PATH": ":".join(path_parts),
+            "HOME": str(self.tmp),
+            "SECURITY_RUN_ROOT": str(self.tmp / "runs"),
+            "JOB_SECURITY_SCAN_CACHE": str(self.tmp / "cache"),
+            "HOST_SENTINEL": "must-not-reach-compose",
+            "JOB_SECURITY_SCAN_DAST_AUTH_HEADER": "Authorization",
+            "JOB_SECURITY_SCAN_DAST_AUTH_VALUE": "Bearer secret-value",
+        }
+        if opt_in:
+            env["JOB_SECURITY_SCAN_DAST"] = "1"
+        return env
+
+    def run_scan(self, *args, scenario="success", include_docker=True, opt_in=True):
+        env = self.runner_env(scenario, include_docker, opt_in)
+        return subprocess.run(
+            [
+                "/bin/bash",
+                str(RUN_SCAN),
+                "--config",
+                str(self.config),
+                "--repo",
+                "svc",
+            ] + list(args),
+            cwd=str(self.tmp),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+    def run_dir(self):
+        runs = sorted((self.tmp / "runs").glob("security-run-*"))
+        self.assertTrue(runs)
+        return runs[-1]
+
+    def metadata(self):
+        return json.loads((self.run_dir() / "svc" / "dast-meta.json").read_text())
+
+    def docker_records(self):
+        if not self.docker_log.exists():
+            return []
+        return [json.loads(line) for line in self.docker_log.read_text().splitlines()]
+
+    def assert_teardown(self):
+        records = self.docker_records()
+        self.assertTrue(any(r["args"][:2] == ["network", "rm"] for r in records), records)
+        self.assertTrue(
+            any(r["args"] and (r["args"][0] == "rm" or (r["args"][0] == "compose" and "down" in r["args"])) for r in records),
+            records,
+        )
+
+    def test_missing_opt_in_records_status_without_starting_target(self):
+        self.run_scan("--scanner", "dast", opt_in=False)
+        self.assertEqual(self.metadata()["status"], "opt-in required")
+        self.assertFalse(any("up" in r["args"] for r in self.docker_records()))
+
+    def test_missing_docker_records_status_without_starting_target(self):
+        self.run_scan("--scanner", "dast", include_docker=False)
+        self.assertEqual(self.metadata()["status"], "docker missing")
+        self.assertEqual(self.docker_records(), [])
+
+    def test_old_compose_records_docker_missing_without_starting_target(self):
+        self.run_scan("--scanner", "dast", scenario="old-compose")
+        meta = self.metadata()
+        self.assertEqual(meta["status"], "docker missing")
+        self.assertEqual(meta["reason"], "compose >= 2.24.4 required")
+        self.assertFalse(any("up" in r["args"] for r in self.docker_records()))
+
+    def test_missing_config_records_status_without_starting_target(self):
+        self.write_config(with_dast=False)
+        self.run_scan("--scanner", "dast")
+        self.assertEqual(self.metadata()["status"], "not configured")
+        self.assertFalse(any("up" in r["args"] for r in self.docker_records()))
+
+    def test_quick_all_records_not_scanned_without_starting_target(self):
+        self.run_scan("--scanner", "all", "--profile", "quick")
+        meta = self.metadata()
+        self.assertEqual(meta["status"], "not scanned")
+        self.assertEqual(meta["reason"], "quick profile")
+        self.assertFalse(any("up" in r["args"] for r in self.docker_records()))
+
+    def test_compose_uses_allowlisted_environment_and_unsafe_config_stops_before_up(self):
+        self.run_scan("--scanner", "dast", scenario="unsafe")
+        self.assertEqual(self.metadata()["status"], "unsafe compose")
+        compose = [r for r in self.docker_records() if r["args"] and r["args"][0] == "compose"]
+        self.assertTrue(compose)
+        for record in compose:
+            self.assertEqual(record["env"], {})
+        self.assertFalse(any("up" in r["args"] for r in compose))
+        self.assert_teardown()
+
+    def test_compose_override_resets_declared_ports_before_start(self):
+        self.run_scan("--scanner", "dast")
+        override = self.run_dir() / "svc" / "dast-compose.override.yml"
+        self.assertIn("ports: !reset []", override.read_text())
+        self.assertEqual(self.metadata()["status"], "completed")
+
+    def test_readiness_timeout_records_error_logs_and_tears_down(self):
+        self.run_scan("--scanner", "dast", scenario="timeout")
+        self.assertEqual(self.metadata()["status"], "app not ready")
+        lines = (self.run_dir() / "svc" / "dast-target.log").read_text().splitlines()
+        self.assertEqual(len(lines), 50)
+        self.assert_teardown()
+
+    def test_zap_exit_three_records_error_and_tears_down(self):
+        self.run_scan("--scanner", "dast", scenario="zap-error")
+        self.assertEqual(self.metadata()["status"], "scanner error")
+        self.assert_teardown()
+
+    def test_missing_zap_json_records_error_and_tears_down(self):
+        self.run_scan("--scanner", "dast", scenario="missing-report")
+        self.assertEqual(self.metadata()["status"], "scanner error")
+        self.assert_teardown()
+
+    def test_standard_and_deep_choose_expected_zap_commands(self):
+        self.run_scan("--scanner", "dast", "--profile", "standard")
+        self.assertTrue(any("zap-baseline.py" in r["args"] for r in self.docker_records()))
+        shutil.rmtree(self.tmp / "runs")
+        self.docker_log.unlink()
+        self.run_scan("--scanner", "dast", "--profile", "deep")
+        self.assertTrue(any("zap-full-scan.py" in r["args"] for r in self.docker_records()))
+
+    def test_deep_openapi_uses_api_scan_and_copies_spec(self):
+        self.write_openapi_config()
+        self.run_scan("--scanner", "dast", "--profile", "deep")
+        api_runs = [r["args"] for r in self.docker_records() if "zap-api-scan.py" in r["args"]]
+        self.assertEqual(len(api_runs), 1)
+        self.assertIn("openapi", api_runs[0])
+        self.assertIn("-T", api_runs[0])
+        self.assertNotIn("-m", api_runs[0])
+        self.assertEqual((self.run_dir() / "svc" / "openapi.yaml").read_text(), "openapi: 3.0.0\n")
+        self.assertEqual(self.metadata()["mode"], "api")
+
+    def test_dockerfile_target_uses_its_container_name_for_readiness(self):
+        self.write_dockerfile_config()
+        self.run_scan("--scanner", "dast")
+        probes = [r["args"] for r in self.docker_records() if "curl" in r["args"]]
+        self.assertTrue(probes)
+        self.assertRegex(probes[0][-1], r"http://jss-dast-.+-target:8080/")
+
+    def test_explicit_dast_runs_with_quick_profile(self):
+        self.run_scan("--scanner", "dast", "--profile", "quick")
+        self.assertEqual(self.metadata()["status"], "completed")
+        self.assertTrue(any("zap-baseline.py" in r["args"] for r in self.docker_records()))
+
+    def test_auth_value_is_redacted_and_never_appears_in_docker_arguments(self):
+        self.run_scan("--scanner", "dast")
+        out = self.run_dir() / "svc"
+        for name in ("zap.json", "zap.html", "zap-output.log"):
+            text = (out / name).read_text()
+            self.assertNotIn("Bearer secret-value", text)
+            self.assertIn("[REDACTED]", text)
+        for record in self.docker_records():
+            self.assertNotIn("Bearer secret-value", record["args"])
+
+    def test_interrupt_records_error_and_tears_down(self):
+        env = self.runner_env("interrupt")
+        proc = subprocess.Popen(
+            [
+                "/bin/bash",
+                str(RUN_SCAN),
+                "--config",
+                str(self.config),
+                "--repo",
+                "svc",
+                "--scanner",
+                "dast",
+            ],
+            cwd=str(self.tmp),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        marker = self.tmp / "scan-started"
+        for _ in range(100):
+            if marker.exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue(marker.exists())
+        os.killpg(proc.pid, signal.SIGINT)
+        proc.communicate(timeout=10)
+        self.assertEqual(self.metadata()["status"], "scanner error")
+        out = self.run_dir() / "svc"
+        for name in ("zap.json", "zap.html", "zap-output.log"):
+            self.assertNotIn("Bearer secret-value", (out / name).read_text())
+        self.assert_teardown()
 
 
 if __name__ == "__main__":
