@@ -130,6 +130,25 @@ repos:
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("service", r.stderr)
 
+    def test_rejects_unknown_dast_field(self):
+        repo_root = self.tmp / "repo"
+        repo_root.mkdir()
+        r = self.run_parse(
+            """team: t
+repos:
+  - name: svc
+    active: true
+    dast:
+      target-url: https://example.com
+""",
+            "--dast-json",
+            "svc",
+            "--repo-path",
+            str(repo_root),
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("unknown dast key target-url", r.stderr)
+
     def test_port_must_be_integer_in_range(self):
         repo_root = self.tmp / "repo"
         repo_root.mkdir()

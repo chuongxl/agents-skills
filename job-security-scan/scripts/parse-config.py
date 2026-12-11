@@ -26,8 +26,7 @@ REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
 
 DAST_INT_FIELDS = {"port", "timeout-minutes"}
 DAST_LIST_FIELDS = {"exclude-paths"}
-DAST_ALLOWED_FIELDS = {"compose-file", "exclude-paths", "openapi", "port", "service", "target-url",
-                       "timeout-minutes"}
+DAST_ALLOWED_FIELDS = {"compose-file", "exclude-paths", "openapi", "port", "service", "timeout-minutes"}
 
 
 def _clean_scalar(raw):
