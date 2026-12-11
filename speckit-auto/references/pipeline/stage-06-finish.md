@@ -37,7 +37,7 @@ After verification (or its skip) is settled:
    Use the shared conditional-commit rule if the spec is already completed and clean.
 3. After the completion commit, sync and push the feature branch again per shared/commit.md.
    Verify that the completion commit is on the remote branch. Neither the earlier implementation
-   push nor the later draft-PR step substitutes for this required final push.
+   push nor the later PR step substitutes for this required final push.
 
 Submodules: the push in item 3 covers the parent and every submodule with local commits ahead of
 its pushed base, per the Branch Sync + Push section of
@@ -61,10 +61,11 @@ only — it is not an authorization to publish.
   Immediately before the ask emit `gate_waiting` with `stage: "06-finish"` and
   `gate: "pr-publish"`; immediately after the response emit `gate_answered` with the same
   stage/gate and no answer text. Show the branch, the base branch, the title, and the full body
-  that would be published, and state whether `ticket.md` (Jira content) is part of the branch. Options: `Open draft PR` / `Skip PR`.
+  that would be published, and state whether `ticket.md` (Jira content) is part of the branch.
+  Options: `Open PR for review` / `Skip PR`.
   `Skip PR` → log the skip, create nothing, emit no `pr_opened`, and continue; the pipeline still
   succeeds.
-- **YOLO mode** — create the draft PR with no wait. `--yolo` is the explicit authorization for
+- **YOLO mode** — open the PR for review with no wait. `--yolo` is the explicit authorization for
   this: say so in the invocation output and in the Final Report.
 
 ### Procedure (both providers, both modes)
@@ -77,9 +78,10 @@ only — it is not an authorization to publish.
    branch equals the resolved base.
 3. Look up an existing PR for the pushed branch (`gh pr list --head <branch> --state open
    --json url`). If one exists, reuse its URL, refresh its body from the file built in step 4
-   (`gh pr edit <url> --body-file <f>`; failure is a warning), and do not create another.
-4. Otherwise create a **draft** PR against the resolved base with
-   `gh pr create --draft --base <base> --head <branch> --title <t> --body-file <f>`. Title:
+   (`gh pr edit <url> --body-file <f>`; failure is a warning), and leave its review status
+   unchanged. Do not create another.
+4. Otherwise create a PR **ready for review** against the resolved base with
+   `gh pr create --base <base> --head <branch> --title <t> --body-file <f>`. Title:
    the implementation commit subject, or `feat(<artifact_id>): <spec summary>` when that subject
    is not a conventional-commit line. Body, written to a file under the run's temp directory:
    - **Why**: the requirement summary, and in `--issue` mode only the ticket key, the ticket link and
@@ -95,10 +97,8 @@ only — it is not an authorization to publish.
      so.
    - **Authorization**: in YOLO, "opened under `--yolo` authorization".
    - Known limits the spec or plan records.
+
    Never merge, never push to the default branch, never force-push.
-   - Draft is deliberate, and its limits are narrow: it blocks auto-merge and keeps the PR out of
-     the ready-for-review queue. It does **not** prevent publication — `pull_request` workflows
-     still run on `opened` for draft PRs, and watchers are still notified.
 
 Once an actual absolute HTTPS PR URL is confirmed from creation or a verified existing PR
 lookup, emit `{type: "pr_opened", pr_url: <confirmed URL>}`. Pass the URL as data via an argument
