@@ -294,7 +294,7 @@ dispatches. Add it after the scanner jobs when the repository has a `repos[].das
 ```yaml
   dast-scan:
     name: "OWASP ZAP DAST - ${{ github.repository }}"
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ fromJson(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     permissions:
       contents: read
