@@ -89,7 +89,7 @@ New phase: **Phase 8 — Dynamic Scan (ZAP)**. Phase 8 is currently unused, so i
    and ZAP both join it. No host ports are published. Compose services are attached through a generated override
    file in the run folder, using project name `jss-dast-<run-id>-<repo>`.
 4. **Start and readiness:** start the target and poll `http://<service>:<port><health-path>` from a short-lived
-   container on the same network until it returns any HTTP response below 500, or 180 s pass. If it never
+   container of the pinned ZAP image (`curl`) on the same network until it returns any HTTP response below 500, or 180 s pass. If it never
    becomes ready, the phase is an error (`app not ready`) with the last 50 lines of the target's logs saved to
    `dast-target.log`.
 5. **Scan:** run the ZAP image, pinned by digest, on the same network with the run folder's
