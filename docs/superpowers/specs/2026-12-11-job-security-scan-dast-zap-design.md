@@ -19,6 +19,8 @@ Success criteria:
 - A DAST phase that did not run (not opted in, not configured, no Docker, app unhealthy, scanner error) is never
   shown as clean.
 - No target code runs unless the user opted in, and the target runs in a hardened container setup.
+- The running target publishes no host ports and has no network other than the internal scan network. The skill
+  enforces this on the merged compose config and checks it again on the running containers.
 
 ## Decisions (agreed)
 
@@ -62,7 +64,8 @@ A repo without `dast:` reports the DAST phase as "not configured", not as clean.
 DAST builds and runs the scanned repository's code. It only runs when:
 
 - `JOB_SECURITY_SCAN_DAST=1` is set, and
-- `docker` (with the compose plugin when `compose-file` is set) is available.
+- `docker` is available, plus Docker Compose 2.24.4 or newer when `compose-file` is set (needed for `!reset`
+  in the isolation override).
 
 Otherwise the phase is reported as `NOT scanned` with the reason (`opt-in required`, `docker not available`).
 
@@ -78,17 +81,49 @@ New phase: **Phase 8 — Dynamic Scan (ZAP)**. Phase 8 is currently unused, so i
 (Phase 7) and verification (Phase 9). Run by `--scanner all` in `standard`/`deep`, or alone with `--scanner dast`.
 
 1. **Gate:** check the opt-in, Docker and the `dast:` config, then skip with a recorded reason if any is missing.
-2. **Compose hardening (pre-flight):** a stdlib Python helper (`scripts/dast-preflight.py`) reads the compose
-   config via `docker compose config --format json`, without starting anything, and refuses to start when any
-   service uses `privileged: true`, `network_mode: host`, `pid: host`, `ipc: host`, added capabilities beyond the
-   Docker default, a bind mount of the Docker socket, or a bind mount whose source resolves outside the repo
-   directory. A refusal is reported as `NOT scanned (unsafe compose: <reason>)`.
-   For the root-`Dockerfile` case the skill builds the image itself and runs it with `--cap-drop ALL`,
-   `--security-opt no-new-privileges`, no bind mounts, and CPU/memory/pid limits.
-3. **Isolated network:** create `jss-dast-<run-id>-<repo>` as an `--internal` Docker network (no egress). The app
-   and ZAP both join it. No host ports are published. Compose services are attached through a generated override
-   file in the run folder, using project name `jss-dast-<run-id>-<repo>`.
-4. **Start and readiness:** start the target and poll `http://<service>:<port><health-path>` from a short-lived
+2. **Isolated network:** create `jss-dast-<run-id>-<repo>` as an `--internal` Docker network (no egress). The
+   target and ZAP join only this network. Nothing publishes a host port.
+3. **Compose isolation (pre-flight).** A compose file can publish ports or join other networks on its own, so
+   joining the internal network is not enough. The skill enforces isolation in three steps, and any failure is reported
+   as `NOT scanned (unsafe compose: <reason>)`.
+   - **Override.** The skill writes `dast-compose.override.yml` into the run folder. It points the project's
+     `default` network at the internal network (`name: jss-dast-<run-id>-<repo>`, `external: true`). For every
+     service it sets `ports: !reset []` and `networks: !reset [default]`. Services that use
+     `network_mode: none` or `service:<name>` get only the `ports` reset, because Compose forbids `networks` next
+     to `network_mode`. `!reset` needs Docker Compose
+     2.24.4 or newer. With an older Compose the gate reports `NOT scanned (docker not available: compose >=
+     2.24.4 required)`.
+   - **Effective config check.** `scripts/dast-preflight.py` (stdlib) reads the merged result of the repo file
+     plus the override, via `docker compose -p jss-dast-<run-id>-<repo> -f <file> -f <override> config --format
+     json`. Nothing starts yet. The check covers every service in the merged config, not only `service`,
+     because `depends_on` starts the others too. It refuses when any service has:
+     - a non-empty `ports` list. `expose` is allowed because it never binds a host port.
+     - a `networks` entry other than `default`, or a `default` network that does not resolve to the internal
+       network.
+     - a top-level network marked `external: true` other than the scan network. Unused non-external networks
+       are allowed because no service can attach to them after the override.
+     - a `network_mode` other than `none` or `service:<name in this project>`. That rejects `host`, `bridge`
+       and `container:<id>`.
+     - `external_links`, `privileged: true`, `pid: host`, `ipc: host`, `userns_mode: host`, or added
+       capabilities beyond the Docker default.
+     - a bind mount of the Docker socket, or a bind mount whose source resolves outside the repo directory.
+   - **Post-start check.** After `docker compose up -d` and before the readiness probe, the helper reads
+     `docker inspect` for every container in the project and `docker network inspect` for the scan network. It
+     refuses when any container has a host binding in `NetworkSettings.Ports` or `HostConfig.PortBindings`, or
+     `HostConfig.PublishAllPorts: true`, or is attached to any network besides the scan network. It also refuses
+     when the scan network is not `Internal: true`. A refusal tears everything down before the scan starts. This
+     catches anything the config check missed, for example Compose behaviour that differs between versions.
+
+   For the root-`Dockerfile` case the skill builds the image itself and runs it with
+   `--network jss-dast-<run-id>-<repo>`, no `-p`/`-P`, `--cap-drop ALL`, `--security-opt no-new-privileges`, no
+   bind mounts, and CPU/memory/pid limits. The same post-start check runs on that container. The ZAP and probe
+   containers also run with `--network jss-dast-<run-id>-<repo>` and no published ports.
+
+   Image builds are the one exception. `docker build` and compose `build:` use Docker's normal build network
+   because installing dependencies needs internet access, so `RUN` steps in the target's Dockerfile can reach the
+   internet. The opt-in covers that risk, and SKILL.md and the report's DAST row state it. The running app never
+   gets egress.
+4. **Readiness:** once the post-start check passes, poll `http://<service>:<port><health-path>` from a short-lived
    container of the pinned ZAP image (`curl`) on the same network until it returns any HTTP response below 500, or 180 s pass. If it never
    becomes ready, the phase is an error (`app not ready`) with the last 50 lines of the target's logs saved to
    `dast-target.log`.
@@ -174,7 +209,9 @@ status and the DAST section. `scripts/validate-report.py` accepts them.
 | No `dast:` block | `not configured` (info, not clean) |
 | `JOB_SECURITY_SCAN_DAST` unset | `NOT scanned (opt-in required)` |
 | Docker or compose missing | `NOT scanned (docker not available)` |
-| Unsafe compose | `NOT scanned (unsafe compose: <reason>)` |
+| Unsafe compose (merged config publishes ports, joins another network, or fails another check) | `NOT scanned (unsafe compose: <reason>)` |
+| Running container has a host port or extra network, or scan network not internal | everything torn down, `NOT scanned (unsafe compose: isolation check failed: <detail>)` |
+| Compose older than 2.24.4 | `NOT scanned (docker not available: compose >= 2.24.4 required)` |
 | App not ready in time | scanner error, `dast-target.log` saved |
 | ZAP exit > 2 or no `zap.json` | scanner error |
 | Interrupt mid-scan | trap tears everything down; phase reported as error |
@@ -194,10 +231,19 @@ status and the DAST section. `scripts/validate-report.py` accepts them.
   - `parse_zap` on a committed fixture `tests/fixtures/payloads/zap-baseline.json`: severity/confidence
     mapping, false-positive drop, path normalization, grouping, fingerprint stability, sanitizing of evidence.
   - Redaction removes an auth value from `zap.json`/`zap.html` fixtures.
-  - Pre-flight rejects compose fixtures with privileged, host network, docker.sock and outside-repo mounts, and
-    accepts a safe one. The tests feed fixture `docker compose config` JSON, so no Docker is needed.
+  - The override generator emits `ports: !reset []` and `networks: !reset [default]` for every service and maps
+    `default` to the internal network.
+  - The effective-config check rejects merged-config fixtures with published `ports`, an extra or `external`
+    network, `network_mode` `host`/`bridge`/`container:`, `external_links`, privileged, docker.sock and
+    outside-repo mounts, including on a `depends_on` service that is not the scan target. It accepts a safe
+    fixture that only uses `expose`. The tests feed fixture `docker compose config` JSON, so no Docker is needed.
+  - The post-start check rejects `docker inspect` fixtures with a host port binding, `PublishAllPorts`, a second
+    network, or a non-internal scan network.
   - `parse-config.py` reads a `dast:` block and rejects paths outside the repo.
 - `validate-report.py` run on a generated report that contains a DAST finding and each DAST status.
 - Optional e2e in `tests/e2e/run-e2e.sh`: add a minimal Dockerfile to the `audit-demo` fixture and run
-  `--scanner dast` when Docker is present (skipped otherwise).
+  `--scanner dast` when Docker is present (skipped otherwise). The e2e also includes a compose file that
+  publishes `3000:3000` and declares an extra bridge network. It asserts that the scan still runs, nothing
+  listens on host port 3000 during the scan, and a request from the target container to an outside address
+  fails.
 - Repo gates: `python3 tools/validate_skills.py` and `python3 tools/test_validate_skills.py`.
