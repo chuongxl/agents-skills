@@ -132,6 +132,7 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    | Code Quality (incl. conditional SonarQube MCP scan) | [code-quality.md](references/code-quality.md) | `CODE-*` |
    | Security | [security.md](references/security.md) | `SEC-*` |
    | Architecture | [architecture.md](references/architecture.md) | `ARCH-*` |
+   | Git Hook Checks (husky, pre-commit, lefthook, pre-push) | [git-hook-checks.md](references/git-hook-checks.md) | `CODE-*`, `TEST-*` |
    | Unit Test Coverage (last) | [unit-test-coverage.md](references/unit-test-coverage.md) | `TEST-*` |
 
 5. If guideline files were loaded in step 3, run the advanced pass (Step 5 of
