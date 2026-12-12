@@ -11,7 +11,7 @@ import baseline
 import report_model
 from report_model import SEVERITIES, SCHEMA_VERSION, FINDING_KEYS, effective_severity  # noqa: F401 (re-export)
 
-STATUS_EMOJI = {"red": "🔴", "yellow": "🟡", "green": "🟢"}
+STATUS_EMOJI = {"red": "🔴", "yellow": "🟡", "green": "🟢", "incomplete": "DAST incomplete"}
 VERDICT_LABEL = {"confirmed": "✅ confirmed", "needs_validation": "❓ needs validation", "rejected": "🚫 dismissed"}
 
 
@@ -130,6 +130,38 @@ def _changes_section(doc):
     return out
 
 
+def _dast_section(doc):
+    dast = (doc.get("run") or {}).get("dast")
+    if not isinstance(dast, dict) or not dast:
+        return []
+    out = ["", "## Dynamic scan (ZAP)", "", "| Repo | Mode | Service | Port | Duration | URLs | Auth | Status | Artifact |",
+           "|---|---|---|---:|---:|---:|---|---|---|"]
+    for repo, item in sorted(dast.items()):
+        if not isinstance(item, dict):
+            continue
+        reason = _text(item.get("reason"))
+        status = _text(item.get("status"))
+        if reason:
+            status += " — " + reason
+        artifact = _text(item.get("artifact"))
+        artifact_cell = "[%s](%s)" % (artifact, artifact) if artifact else "—"
+        port = str(item.get("port") if item.get("port") is not None else "")
+        duration = str(item.get("duration_seconds") if item.get("duration_seconds") is not None else "")
+        crawled = str(item.get("urls_crawled") if item.get("urls_crawled") is not None else "")
+        out.append("| %s | %s | %s | %s | %s s | %s | %s | %s | %s |" % (
+            _text(repo),
+            _text(item.get("mode")),
+            _text(item.get("service")),
+            _text(port),
+            _text(duration),
+            _text(crawled),
+            "yes" if item.get("auth_used") else "no",
+            status,
+            artifact_cell,
+        ))
+    return out
+
+
 def render_markdown(doc):
     counts = doc["counts"]
     run = doc.get("run") or {}
@@ -171,10 +203,17 @@ def render_markdown(doc):
     out.append("")
     out += audit_report.render_markdown(doc, _text, _code)
     out += baseline.render_markdown(doc, _text, _code)
+    out += _dast_section(doc)
     out += _changes_section(doc)
     active = [f for f in doc["findings"] if f.get("verdict") != "rejected"]
+    dast = (run.get("dast") or {}) if isinstance(run.get("dast"), dict) else {}
+    incomplete_dast = sorted(repo for repo, item in dast.items()
+                             if isinstance(item, dict) and _text(item.get("status")).strip().lower() != "completed")
     if not active:
-        out += ["", "**No findings** — every scanned repo is clean.", ""]
+        if incomplete_dast:
+            out += ["", "**No findings yet** — DAST did not complete for: %s." % _text(", ".join(incomplete_dast)), ""]
+        else:
+            out += ["", "**No findings** — every scanned repo is clean.", ""]
     non_secret = [f for f in active if f.get("type") != "secret"]
     for heading, sevs in SECTIONS:
         rows = [f for f in non_secret if effective_severity(f) in sevs]

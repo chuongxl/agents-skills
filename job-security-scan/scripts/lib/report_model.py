@@ -22,13 +22,13 @@ PROFILES = ("quick", "standard", "deep")
 QUEUE_SEVERITIES = {"quick": (), "standard": ("CRITICAL", "HIGH"), "deep": ("CRITICAL", "HIGH", "MEDIUM")}
 DEPENDENCY_TYPES = ("vulnerability", "supply-chain")
 FINDING_KEYS = ("repo", "scanner", "type", "severity", "file", "line", "code", "package", "installed_version",
-                "fixed_version", "rule_id", "title", "description", "url")
+                "fixed_version", "rule_id", "title", "description", "url", "http")
 VERDICT_KEYS = ("fingerprint", "change", "verdict", "verified_severity", "verdict_detail", "carried")
 
 # raw output file -> scanner name, used to know which scanners actually ran for a repo
 RAW_FILES = {"gitleaks.json": "gitleaks", "trivy.json": "trivy", "semgrep.json": "semgrep",
              "hadolint.txt": "hadolint", "osv.json": "osv", "osv-sbom.json": "osv", "advisories.json": "advisory",
-             "trufflehog.json": "trufflehog"}
+             "trufflehog.json": "trufflehog", "zap.json": "zap"}
 # the deep audit is a scanner only when its results validated (see audit_report.load); its coverage mode is
 # "audit:<profile>" so a quick audit never marks findings of a deep audit as fixed
 AUDIT_SCANNER = "audit"
@@ -41,7 +41,16 @@ def _norm_code(code):
 def fingerprint(f):
     """16 hex chars of SHA-256 over a line-independent key (see module docstring)."""
     kind = f.get("type")
-    if kind == "secret":
+    if kind == "dast":
+        http = f.get("http") if isinstance(f.get("http"), dict) else {}
+        method = str(http.get("method") or "").upper()
+        path = str(http.get("path") or "")
+        param = str(http.get("param") or "")
+        if (not method or not path) and " " in str(f.get("file") or ""):
+            method, _, path = str(f.get("file") or "").partition(" ")
+            method = method.upper()
+        parts = (f.get("repo"), f.get("rule_id"), method, path, param)
+    elif kind == "secret":
         parts = (f.get("scanner"), f.get("rule_id"), f.get("repo"), f.get("file"), str(f.get("line") or ""))
     elif f.get("package") and (kind in DEPENDENCY_TYPES or f.get("installed_version")):
         parts = (f.get("scanner"), f.get("rule_id"), f.get("repo"), f.get("file"), f.get("package"),
@@ -93,13 +102,16 @@ def _status(counts):
     return "green"
 
 
-def repo_summaries(findings, repos):
+def repo_summaries(findings, repos, dast=None):
     names = list(repos) + sorted({f["repo"] for f in findings} - set(repos))
     out = []
     for name in names:
         mine = [f for f in findings if f["repo"] == name]
         counts = counts_of(mine)
-        out.append({"name": name, "status": _status(counts), "counts": counts,
+        status = _status(counts)
+        if status == "green" and name in (dast or {}) and dast[name].get("status") != "completed":
+            status = "incomplete"
+        out.append({"name": name, "status": status, "counts": counts,
                     "secrets": sum(1 for f in mine if f.get("type") == "secret" and f.get("verdict") != "rejected")})
     return out
 
@@ -207,7 +219,7 @@ def build_document(findings, meta, previous=None):
                 "previous_run": prev_dir, "coverage": meta.get("coverage") or {}},
         "scanners": list(meta.get("scanners", [])),
         "counts": counts_of(rows),
-        "repos": repo_summaries(rows, meta.get("repos", [])),
+        "repos": repo_summaries(rows, meta.get("repos", []), meta.get("dast")),
         "skipped": list(meta.get("skipped", [])),
         "fixed": fixed,
         "verification": verification_summary(rows, profile),
@@ -217,6 +229,8 @@ def build_document(findings, meta, previous=None):
         doc["baseline"] = baseline
     if meta.get("audit"):
         doc["audit"] = meta["audit"]
+    if meta.get("dast"):
+        doc["run"]["dast"] = meta["dast"]
     if meta.get("source_refs"):
         doc["run"]["source_refs"] = meta["source_refs"]
     return doc
@@ -271,6 +285,7 @@ def keep_verdicts(doc, existing):
 def refresh(doc):
     """Recompute derived fields after verdicts change (counts, repo summaries, verification)."""
     doc["counts"] = counts_of(doc["findings"])
-    doc["repos"] = repo_summaries(doc["findings"], [r["name"] for r in doc.get("repos", [])])
+    doc["repos"] = repo_summaries(doc["findings"], [r["name"] for r in doc.get("repos", [])],
+                                  doc.get("run", {}).get("dast"))
     doc["verification"] = verification_summary(doc["findings"], (doc.get("run") or {}).get("profile"))
     return doc

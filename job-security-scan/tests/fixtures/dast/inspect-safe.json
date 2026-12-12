@@ -1,0 +1,16 @@
+[
+  {
+    "Name": "/app",
+    "HostConfig": {
+      "PublishAllPorts": false
+    },
+    "NetworkSettings": {
+      "Ports": {},
+      "Networks": {
+        "scan-net": {
+          "NetworkID": "safe-network-id"
+        }
+      }
+    }
+  }
+]

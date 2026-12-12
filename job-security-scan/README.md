@@ -2,7 +2,8 @@
 
 ## Overview
 
-Job Security Scan is a comprehensive, zero-cost security scanning skill for multi-repository workspaces. It combines six industry-standard security tools into a single, configurable pipeline:
+Job Security Scan is a zero-cost security scanning skill for multi-repository workspaces. It combines static,
+dependency, secret, advisory, and optional dynamic checks in one configurable pipeline:
 
 - **Gitleaks** — Detects secrets in git history
 - **Trivy** — Scans dependencies for CVEs and Docker misconfigurations
@@ -10,6 +11,8 @@ Job Security Scan is a comprehensive, zero-cost security scanning skill for mult
 - **Hadolint** — Validates Docker best practices
 - **OSV-Scanner** — Checks Google's transitive vulnerability database
 - **TruffleHog** — Performs live credential verification
+- **Vendor advisories** — Checks runtime, image, CI action, and end-of-life notices
+- **OWASP ZAP** — Runs opt-in DAST against a local Docker target
 
 All tools are free, open-source, and configurable. Security findings are organized by severity and repo, with structured JSON output for programmatic processing.
 
@@ -36,6 +39,7 @@ All tools are free, open-source, and configurable. Security findings are organiz
 10. **Profiles and Scope** — `--profile quick|standard|deep` and `--since <git-ref>` for fast PR checks
 11. **Deep Audit (opt-in)** — `--audit`: agent-driven, coverage-led review for logic flaws scanners cannot see, every finding independently re-verified
 12. **Baseline** — Accept known findings with a reason and an expiry date
+13. **Local DAST (opt-in)** — Passive scans in `standard`; active scans in `deep`
 
 Diagrams (open in a browser): [architecture](docs/diagrams/job-security-scan-architecture.html) ·
 [run flow](docs/diagrams/job-security-scan-run-flow.html).
@@ -73,6 +77,7 @@ Key configuration:
 - `repos[]` — List of repositories to scan (with `active: true/false`)
 - Languages and lockfiles are detected automatically (`ecosystems/*.json`); `stack` and `package-manager` are deprecated
 - `fail-on-severity` — Build failure threshold (CRITICAL, HIGH, MEDIUM, LOW)
+- `repos[].dast` — Local Docker target configuration for OWASP ZAP
 
 ### 3. Run Scan
 
@@ -87,6 +92,10 @@ bash job-security-scan/scripts/run-scan.sh --repo my-backend
 
 # Single scanner only
 bash job-security-scan/scripts/run-scan.sh --scanner trivy
+
+# Local ZAP scan, after adding repos[].dast configuration
+JOB_SECURITY_SCAN_DAST=1 \
+  bash job-security-scan/scripts/run-scan.sh --repo my-backend --scanner dast
 ```
 
 ### 4. Review Results
@@ -101,7 +110,7 @@ security-run-20261102-153600/
 ├── findings/              # every finding, in compact JSON shards
 ├── security-report.html   # interactive report
 ├── .gitignore             # "*" - never committed by accident
-└── <repo-name>/           # raw tool output: gitleaks.json, trivy.json, semgrep.json, osv.json ...
+└── <repo-name>/           # raw tool output, including ZAP artifacts when DAST runs
 ```
 
 Secrets are reported with file and line only, never the value. The skill only reports — it never changes code.
@@ -192,7 +201,60 @@ hosts it names); set `JOB_SECURITY_SCAN_VERIFY_SECRETS=1` on repos you trust:
   ([assets/report.schema.json](assets/report.schema.json)); `python3 -I scripts/validate-report.py <run>` checks
   the index and every shard (exit 0 valid, 1 invalid, 2 unreadable). v2 single-file reports are still read.
 
-### 8. Deep Audit — Logic Flaws Scanners Miss (opt-in, Phase 10)
+### 8. OWASP ZAP DAST (opt-in, Phase 8)
+
+DAST builds and starts a local Docker target, then scans it with the official ZAP image pinned by digest.
+It does not accept a remote target URL. Configure it under the repo entry:
+
+```yaml
+  - name: api-backend
+    active: true
+    has-dockerfile: true
+    dast:
+      compose-file: docker-compose.dast.yml
+      service: app
+      port: 3000
+      health-path: /health
+      openapi: openapi.yaml
+      timeout-minutes: 10
+      exclude-paths:
+        - /logout
+        - /admin/reset
+```
+
+Set `JOB_SECURITY_SCAN_DAST=1` to opt in to running local target code. Docker is required. Compose targets
+require Docker Compose 2.24.4 or newer. Without `compose-file`, the scanner builds the root `Dockerfile`.
+All configured paths must stay inside the repo.
+
+- `quick --scanner all` skips DAST.
+- `standard` runs ZAP's passive baseline scan.
+- `deep` runs an active full scan, or an API scan when `openapi` is configured. Active scans send attack
+  payloads and may change local application data, so use disposable data.
+- An explicit `--scanner dast` runs regardless of profile. DAST ignores `--since`.
+
+The target and ZAP share a temporary internal Docker network. The runner removes published host ports and
+extra runtime networks, checks the merged Compose config and live container state, and blocks runtime egress.
+Image builds use Docker's normal build network. Review target build instructions before opting in. Cleanup
+removes the target containers, Compose volumes, ZAP container, and temporary network after success, failure,
+or interruption.
+
+Header auth is optional:
+
+```bash
+export JOB_SECURITY_SCAN_DAST_AUTH_HEADER=Authorization
+export JOB_SECURITY_SCAN_DAST_AUTH_VALUE='Bearer local-test-token'
+JOB_SECURITY_SCAN_DAST=1 \
+  bash job-security-scan/scripts/run-scan.sh --repo api-backend --scanner dast
+```
+
+The auth value is redacted before logs or artifacts are saved. Do not store it in config. Form login, remote
+targets, ZAP Automation Framework plans, and Nuclei are out of scope.
+
+Each configured repo gets `dast-meta.json`; completed scans also write `zap.json`, `zap.html`, and
+`zap-output.log`. Opt-in, Docker, Compose, safety, readiness, interruption, or scanner failures remain visible
+as "NOT scanned". They never count as a clean scan.
+
+### 9. Deep Audit — Logic Flaws Scanners Miss (opt-in, Phase 10)
 
 Scanners match known-bad patterns. They cannot see that one route checks the note's owner and its
 sibling does not, that a tenant ID comes from the request body, or that a CI workflow runs pull-request code
@@ -224,7 +286,7 @@ need `JOB_SECURITY_SCAN_AUDIT_EXEC=1` and run only through `scripts/audit-sandbo
 no network, read-only filesystem except scratch, empty environment, resource limits — it refuses to run
 if any control is missing).
 
-### 9. Baseline (accepted findings)
+### 10. Baseline (accepted findings)
 
 Known, accepted findings go in `security-baseline.json` next to `repository.md` (or `--baseline FILE`):
 `{"version": 1, "entries": [{"fingerprint": "<16 hex from security-report.json>", "reason": "...",
@@ -273,6 +335,11 @@ repos:
   - name: api-backend
     active: true
     has-dockerfile: true
+    dast:
+      compose-file: docker-compose.dast.yml
+      service: app
+      port: 3000
+      health-path: /health
   - name: web-frontend
     active: true
     has-dockerfile: false
@@ -302,6 +369,7 @@ secret-allowlist-paths:
 - **OS:** macOS, Linux (Ubuntu, Debian, CentOS)
 - **Runtime:** Bash 4.0+, Python 3.8+ (for config parsing only — no pip packages)
 - **Network:** Required on first run for tool install and CVE DB download
+- **DAST:** Docker; Docker Compose 2.24.4+ for Compose targets
 - **Disk:** ~500 MB for tools and cached databases (reused on subsequent runs)
 
 ## Usage Examples
@@ -359,7 +427,19 @@ bash job-security-scan/scripts/run-scan.sh --repo backend-api
 bash job-security-scan/scripts/run-scan.sh --scanner semgrep
 ```
 
-### Example 5: Fast PR Check and Deep Audit
+### Example 5: Local DAST
+
+```bash
+# Passive scan with the standard profile
+JOB_SECURITY_SCAN_DAST=1 \
+  bash job-security-scan/scripts/run-scan.sh --repo backend-api --scanner dast
+
+# Active scan. This may mutate the app's local data.
+JOB_SECURITY_SCAN_DAST=1 \
+  bash job-security-scan/scripts/run-scan.sh --repo backend-api --scanner dast --profile deep
+```
+
+### Example 6: Fast PR Check and Deep Audit
 
 ```bash
 # Only files changed since main; Gitleaks on the working tree, OSV; no verification queue
@@ -382,6 +462,9 @@ python3 -I job-security-scan/scripts/triage.py queue security-run-<datetime>
 export GITLEAKS_CONFIG_PATH=/path/to/gitleaks.toml
 export TRIVY_OFFLINE_DB_PATH=/path/to/trivy.db
 export SEMGREP_CONFIG_PATH=/path/to/semgrep.yml
+export JOB_SECURITY_SCAN_DAST=1
+export JOB_SECURITY_SCAN_DAST_AUTH_HEADER=Authorization
+export JOB_SECURITY_SCAN_DAST_AUTH_VALUE='Bearer local-test-token'
 ```
 
 ### Custom Allowlists
@@ -447,6 +530,9 @@ in the summary is the work left; pending findings are not clean.
 
 ## Version History
 
+- **v4.1.0** — Added opt-in local OWASP ZAP DAST. Standard runs passive checks, deep runs active checks,
+  targets stay on an internal Docker network with no host ports or runtime egress, and incomplete scans are
+  reported as not scanned.
 - **v4.0.1** — Version metadata update.
 - **v4.0.0** — Removed the dedicated worm detector, host mode, and its report section.
 
