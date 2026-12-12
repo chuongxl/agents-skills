@@ -82,7 +82,8 @@ authorized destinations.
 
 10. **Failure ordering.** Provider validation runs before any runtime stage error is reported. Any
     stage failure, failed required commit, or failed push stops the run with the exact error
-    quoted.
+    quoted. A commit or push rejected by a git hook is first fixed and retried
+    (shared/git-hooks.md); only its circuit breaker or a non-hook failure stops the run.
 
 11. **`--issue` record keeping.** The lowercase ticket key (Jira key, or `gh-<n>` for GitHub issues) is the artifact id prefix and stays
     stable across reruns. The ticket snapshot lives at `<artifact_folder>/ticket.md`, is committed
