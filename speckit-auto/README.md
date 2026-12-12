@@ -1,12 +1,12 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.13.0-blue)
+![Version](https://img.shields.io/badge/version-0.14.0-blue)
 
-**Version**: 0.13.0
+**Version**: 0.14.0
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
-implementation and a draft pull request, built from a written spec instead of a prompt.
+implementation and, if authorized, opens a pull request ready for review.
 
 ## Contents
 
@@ -30,7 +30,7 @@ Speckit Auto forces the work through a fixed, auditable pipeline:
 2. **Implement against the spec.** Every task traces back to an acceptance criterion.
 3. **Review until it passes.** `speckit-code-review` compares the code to the spec and returns a
    strict JSON verdict. The loop fixes findings and re-reviews until the verdict is `pass`.
-4. **Hand off cleanly.** Commit, push, mark the spec `completed`, and open a draft PR.
+4. **Publish the PR.** Commit, push, mark the spec `completed`, and open a PR for review if authorized.
 
 | You provide | You get |
 |-------------|---------|
@@ -47,7 +47,7 @@ flowchart LR
   S2 --> S3[03 Implement + Review loop]
   S3 -->|review = pass| S4[04 Commit + push]
   S4 --> S5[05 Verification]
-  S5 --> S6[06 Complete + draft PR]
+  S5 --> S6[06 Complete + PR]
   S3 -->|findings| S3
   S5 -->|mismatch, YOLO| S3
 ```
@@ -59,7 +59,7 @@ flowchart LR
 | **03 Implement + Review** | Implement, converge, run project checks, run `speckit-code-review`, fix, repeat until `pass`. A circuit breaker bounds runaway loops | None. This is a **no-stop zone** in both modes |
 | **04 Review + Commit** | Human reviews the result, then the implementation is committed and pushed | Implementation approval |
 | **05 Verification** | Optional. Updates and runs the project's `verify-<app>` skill, then judges the evidence against the acceptance criteria | Pass / investigate confirmation |
-| **06 Complete + PR** | Tears down anything Stage 05 started, commits verification artifacts, marks the spec `completed`, pushes, opens a draft PR | `pr-publish` approval |
+| **06 Complete + PR** | Tears down anything Stage 05 started, commits verification artifacts, marks the spec `completed`, pushes, and opens a PR ready for review | `pr-publish` approval |
 
 Details worth knowing:
 
@@ -119,7 +119,7 @@ the flags in the trigger message, for example `@hermes start DEMO-42 --issue <ur
 | `--pr-fix <PR URL>` + fix request | Fix an existing open GitHub PR. Cannot combine with `--issue` or `--integration` |
 | `--integration <provider>` | Setup only, no pipeline. Providers: `github-speckit`, `superpowers` |
 | `--coding-rules <true\|false>` | With `--integration` only: re-enable or opt out of the `AGENTS.md` rules |
-| `--yolo` | No human checkpoints, and authorizes opening the draft PR |
+| `--yolo` | Skips human checkpoints and authorizes opening a PR ready for review |
 | `--run-id <uuid>` | Caller-supplied attempt ID, kept across resumes. A fresh retry needs a new one |
 | `--worktree <path> --branch <name>` | Caller-chosen worktree and branch. Always a pair |
 
@@ -156,7 +156,7 @@ safely, stop the run.
 | Stage 03 | No-stop review loop | No-stop review loop |
 | Stage 04 | Human approves the commit and push | Auto-commit with generated message |
 | Stage 05 | Human confirms the verification result | Result auto-assessed against the spec |
-| Stage 06 | `pr-publish` gate; declining skips the PR | Opens the draft PR |
+| Stage 06 | `pr-publish` gate; declining skips the PR | Opens the PR ready for review |
 | Best for | Production, regulated or high-stakes work | Internal tools, experiments, continuous delivery |
 
 The implementation approval does not authorize publishing. Opening a PR is its own gate.
