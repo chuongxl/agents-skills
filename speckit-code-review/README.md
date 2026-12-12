@@ -126,9 +126,11 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 
 2. **Define Scope** — Identify changed files from git (staged + unstaged), expanding any changed git submodule gitlink into its own file-level diff so submodule changes are actually reviewed, not skipped. With `base_ref`, scope is the union of `git diff <base_ref>...HEAD` and the working-tree change set. `exclude_worktree_paths` drops only the staged, unstaged and untracked changes of pre-existing unrelated paths — never their committed `base_ref...HEAD` changes; a path in both sets is reviewed at its committed `HEAD` version. This defines which code paths require review.
 
-3. **Load Guidelines** — Optionally load project-specific reference files (architecture.md, code-style.md, etc.) to incorporate team-defined standards. Each reference file is discarded after use to avoid context bloat.
+3. **Plan the Review** — Classify the change set (paths plus a quick content grep) and the spec (`spec.md`, with `plan.md`, `data-model.md` and `contracts/` as context) to decide which specialist lenses apply and how deep: `deep`, `light`, `skip` (with reason) or `recommend-external` (DAST, load tests and other checks static review cannot do; never a finding). The five core areas always run. See [references/review-plan.md](references/review-plan.md).
 
-4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially. Each loads its reference file, performs analysis, records findings, and discards the reference.
+3a. **Load Guidelines** — Optionally load project-specific reference files (architecture.md, code-style.md, etc.) to incorporate team-defined standards. Each reference file is discarded after use to avoid context bloat.
+
+4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially, with the planned specialist lenses folded into the area that owns their ID prefix. Each loads its reference file, performs analysis, records findings, and discards the reference.
 
 5. **Advanced Project Guidelines Pass** — If project guidelines were loaded, run one additional pass per guideline file to catch cross-cutting concerns.
 
@@ -141,6 +143,24 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 8. **Build Fix Queue** — Extract the top 3 most critical issues (highest severity first) into the compact `fixes` array. Remaining issues go to `state_file` for speckit-auto to process.
 
 9. **Decide Status** — Return `pass` only when: (a) `fixes` array is empty, (b) `unit-test-coverage ≥ 80%`, (c) requirement checklist is non-empty. Otherwise, return `failed`.
+
+### Review Plan and Specialist Lenses
+
+Instead of applying one fixed checklist to every PR, the skill plans first. Each lens below runs only when the diff or the spec signals it, and findings reuse the existing `SEC-*`, `CODE-*` and `ARCH-*` prefixes (so `speckit-auto` routing is unchanged) and detail files, tagged with a `lens` field:
+
+| Lens | Triggered by (examples) | Prefix |
+|---|---|---|
+| `performance` | query/job/handler code, latency or throughput NFRs | `CODE-*` / `NFR-*` |
+| `security-appsec-deep` | auth, session, upload code; roles, PII, tenant in spec | `SEC-*` |
+| `security-config` | CORS, headers, TLS, proxy and bind settings | `SEC-*` |
+| `security-infra` | Terraform, Helm/K8s, Dockerfile, CI workflows | `SEC-*` |
+| `supply-chain` | manifest or lockfile changes | `SEC-*` |
+| `api-contract` | OpenAPI/proto/GraphQL, controllers, DTOs | `ARCH-*` / `FR-*` |
+| `data-migration` | migrations, SQL, schema/entity files | `ARCH-*` |
+| `observability` | new external calls, jobs, error paths | `CODE-*` / `NFR-*` |
+| `frontend` | components, forms, templates | `CODE-*` / `NFR-*` |
+
+The plan is written to `state.json` as `review_plan`, listing every lens as reviewed or skipped with a reason, so "reviewed and clean" is distinguishable from "not reviewed". Every finding must be demonstrable from the change set; anything needing a running system is recorded as `recommend-external`.
 
 ### Category-by-Category Review
 
@@ -184,6 +204,7 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 - Missing CORS/CSP headers in web contexts
 - Weak TLS configuration or missing certificate validation
 - OWASP Top 10 pattern detection
+- Infra, network, supply-chain and deeper application-security checks when the review plan activates the matching lens
 
 ### Architecture (ARCH-*)
 
@@ -449,6 +470,7 @@ Written to `.speckit/review-<spec-id>-<timestamp>/` with full findings per categ
 
 `.speckit/review-<spec-id>-<timestamp>/state.json` contains:
 - Ordered issue inventory from all categories
+- `review_plan`: each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
 - Current fix queue position (resumable)
 - Timestamp and spec ID for tracking
 

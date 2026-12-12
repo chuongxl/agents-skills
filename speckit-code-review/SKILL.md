@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.0.8"
+  version: "0.1.0"
 ---
 
 # Speckit Code Review
@@ -35,7 +35,8 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
 
 ## Inputs
 
-- `spec.md` for the target feature. If no path is given, resolve from `specs/*/spec.md` using the
+- `spec.md` for the target feature. Sibling `plan.md`, `data-model.md` and `contracts/` are read
+  as planning context only, never as a requirements source. If no path is given, resolve from `specs/*/spec.md` using the
   current branch name or changed files; ask the user only if still ambiguous.
 - Review scope = current git change set (staged + unstaged, incl. renames/deletes), evaluated in
   the current working directory. Optional `base_ref` input (a commit/ref, e.g. the merge-base with
@@ -116,6 +117,12 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    [references/project-guidelines-review.md](references/project-guidelines-review.md) and follow its
    Steps 1–4 to load only the guideline files matching the changed-file categories. Skip silently
    if that file is absent.
+3a. **Review plan** — load [references/review-plan.md](references/review-plan.md), classify the
+   change set and spec signals, and decide which specialist lenses in
+   [references/specialist-lenses.md](references/specialist-lenses.md) run (`deep` / `light` /
+   `skip` / `recommend-external`). Load a lens section only when the plan activates it, and merge
+   its findings into the area whose prefix it uses. Record the plan in `state_file` as
+   `review_plan`; the core five areas always run.
 4. Run each standard area — load its reference file, run the review, then **discard it from context**
    before loading the next:
 
@@ -160,7 +167,7 @@ they already live in the files.
 | `status` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` |
 | `unit-test-coverage` | percent string, or `"N/A (no test runner detected)"` — `N/A` counts as passing |
-| `state_file` | `.speckit/review-<spec-id>-<ts>/state.json` — ordered issue inventory + next fix queue, so speckit-auto can resume without reloading findings |
+| `state_file` | `.speckit/review-<spec-id>-<ts>/state.json` — ordered issue inventory, next fix queue, and `review_plan` (lenses reviewed/skipped and why), so speckit-auto can resume without reloading findings |
 | `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>-<ts>/<key>.json` |
 | `fixes` | `[]` on pass; else ≤ 3 objects with exactly `id`, `file`, `method`, `lines`, `action` |
 
