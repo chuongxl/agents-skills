@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.2.1"
+  version: "0.3.0"
 ---
 
 # Speckit Code Review
@@ -112,7 +112,15 @@ testable requirements to the spec. Never return `pass` against an empty checklis
 
 ## Procedure
 
-1. Build the requirement checklist (see above).
+1. **Spec context (read once, reuse while unchanged).** Compute `spec_fingerprint` as the hash of
+   `<path>:<git hash-object <path>>` lines for `spec.md`, then `plan.md`, `data-model.md` and every
+   file under `contracts/` when present, sorted by path, piped through `git hash-object --stdin`.
+   When the previous `state_file` holds a `spec_context` with the same `fingerprint` and
+   `spec_path`, a non-empty `requirements` list and a `signals` array, reuse its `requirements`,
+   `requirements_source` and `signals`, and skip the spec/context reads here and in review-plan.md
+   Step 2 (log `[Code Review] spec context reused from iteration <n>`). Otherwise read the spec
+   (siblings as planning context only), build the requirement checklist above and the lens signals,
+   and record all of it as `spec_context` — never combine fields from two fingerprints.
 2. Resolve the git change set as review scope (union with `git diff <base_ref>...HEAD` when a
    `base_ref` was passed), applying `exclude_worktree_paths` and the Submodule Expansion rules
    above when supplied and when `.gitmodules` exists, respectively.
@@ -123,7 +131,9 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    (`deep` / `light` / `skip` / `recommend-external`), and records both in `state_file` as
    `review_plan`. The core five areas always run. When a previous `state_file` covers the same
    `change_paths`, reuse its plan instead of recomputing. Run the lenses the plan activates as
-   review-plan.md Step 4 directs, merging each finding into the area that owns its prefix.
+   review-plan.md Step 4 directs, merging each finding into the area that owns its prefix. When
+   `spec_context` is reused, review-plan.md Step 2 reads its `signals` instead of rescanning the
+   spec.
 3a. **Project guidelines (conditional)** — run when the supplied `project_context.linked_guidelines`
    is non-empty **or** `docs/guidelines/architecture.md` exists: load
    [references/project-guidelines-review.md](references/project-guidelines-review.md) and follow its
@@ -155,8 +165,9 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    undeclared new dependencies) into the standard results. Never activate on a bare marker or on a
    block whose version this skill does not support; skip silently in every other case.
 6. `Business cover = round(covered / total * 100)`.
-7. Write `state_file` (with `iteration` incremented from the previous pass, if any), plus one
-   detail file **per category that has issues**. Skip empty categories; on `pass` write only
+7. Write `state_file` (with `iteration` incremented from the previous pass, if any, and the
+   `spec_context` recorded in step 1 preserved), plus one detail file **per category that has
+   issues**. Skip empty categories; on `pass` write only
    `state_file`. The directory is stable across passes, so a category that no longer has findings
    must not leave a stale detail file behind: delete it, and drop it from `detail_files`.
 8. Build `fixes` from all **blocking** findings ordered high → medium → low severity, then keep
@@ -179,7 +190,7 @@ they already live in the files.
 | `status` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` |
 | `unit-test-coverage` | percent string, or `"N/A (no test runner detected)"` — `N/A` counts as passing |
-| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `checks` (test/coverage evidence the caller reuses instead of re-running), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
+| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `spec_context` (spec/context fingerprint plus the requirement checklist and lens signals reused while unchanged), `checks` (test/coverage evidence the caller reuses instead of re-running), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
 | `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>/<key>.json` |
 | `fixes` | `[]` on pass; else ≤ 3 objects with exactly `id`, `file`, `method`, `lines`, `action` |
 

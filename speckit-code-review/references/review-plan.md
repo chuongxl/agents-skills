@@ -37,8 +37,11 @@ diff.
 
 ## Step 2 — Spec signals
 
-Scan `spec.md` and, when present beside it, `plan.md`, `data-model.md`, and `contracts/` (context
-only — requirements still come from `spec.md`). Record the anchor (heading or line) of every hit.
+Reuse `state_file.spec_context.signals` when its `fingerprint` matches the current one (SKILL.md
+Procedure step 1) — do not rescan the spec. Otherwise scan `spec.md` and, when present beside it,
+`plan.md`, `data-model.md`, and `contracts/` (context only — requirements still come from
+`spec.md`), and record the anchor (heading or line) of every hit as `{lens, anchor}` in
+`spec_context.signals`.
 
 | Lens | Spec signal |
 |---|---|

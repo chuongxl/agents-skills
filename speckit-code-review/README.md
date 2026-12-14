@@ -122,7 +122,7 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 
 ### The Review Procedure
 
-1. **Parse Requirements** — Extract or synthesize the requirement checklist from `specs/<feature>/spec.md`. If no requirement IDs exist, generate FR-*/NFR-* identifiers synthetically (see Requirement ID Synthesis above).
+1. **Parse Requirements** — Extract or synthesize the requirement checklist from `specs/<feature>/spec.md`. If no requirement IDs exist, generate FR-*/NFR-* identifiers synthetically (see Requirement ID Synthesis above). The spec, `plan.md`, `data-model.md` and `contracts/` are fingerprinted: a rerun whose context is unchanged reuses the recorded checklist and lens signals instead of re-reading them.
 
 2. **Define Scope** — Identify changed files from git (staged + unstaged), expanding any changed git submodule gitlink into its own file-level diff so submodule changes are actually reviewed, not skipped. With `base_ref`, scope is the union of `git diff <base_ref>...HEAD` and the working-tree change set. `exclude_worktree_paths` drops only the staged, unstaged and untracked changes of pre-existing unrelated paths — never their committed `base_ref...HEAD` changes; a path in both sets is reviewed at its committed `HEAD` version. This defines which code paths require review.
 
@@ -473,6 +473,7 @@ Written to `.speckit/review-<spec-id>/` with full findings per category:
 - `review_plan`: the change-set classification plus each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
 - `checks`: one entry per workspace test run (`name`, `workspace`, `command`, `result`, `coverage`) so `speckit-auto` reuses the evidence instead of repeating the suite
 - `sonar_scan`: `iteration`, `head`, `paths` and `result` of the last SonarQube scan, so a later iteration scans only what changed
+- `spec_context`: the spec/context fingerprint with the requirement checklist and lens signals, reused until any of those files changes
 - Current fix queue position (resumable)
 - `iteration` and the spec ID, for resuming and tracking
 
@@ -513,7 +514,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.2.1
+**Version:** 0.3.0
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE
