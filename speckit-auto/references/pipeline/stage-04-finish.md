@@ -3,8 +3,8 @@
 Load after the applicable spec-based or direct review and project checks pass. Two paths:
 **default mode** (human review gate is
 mandatory, never skipped) and **YOLO** (no human interactions). Both paths commit the
-implementation and pass control to Stage 05. No push happens here: the implementation reaches the
-remote exactly once, in Stage 06, for feature and PR-fix runs alike.
+implementation and pass control to Stage 05. No push happens here: the implementation is pushed
+once, in Stage 06, for feature and PR-fix runs alike — the Stage 02 checkpoint push is separate.
 
 At actual entry or re-entry emit `{type: "stage_started", stage: "04-finish"}` using the shared
 JSON stdin invocation, not on context-only resume.
@@ -78,9 +78,9 @@ After the implementation commit succeeded (or was skipped because nothing needed
 completion, the final push, the pull request, and the terminal `run_completed`. Stage 04 never
 emits `run_completed`.
 
-The push is deliberately deferred to Stage 06: the implementation has passed
+The implementation push is deliberately deferred to Stage 06: the code has passed
 `speckit-code-review` and human approval, nothing is *published* (no PR) before the Stage 06
-`pr-publish` gate, and one push avoids a second remote round-trip and CI run.
+`pr-publish` gate, and one implementation push avoids a second remote round-trip and CI run.
 
 ## Failure Handling
 

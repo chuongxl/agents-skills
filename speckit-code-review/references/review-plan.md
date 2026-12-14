@@ -37,11 +37,12 @@ diff.
 
 ## Step 2 — Spec signals
 
-Reuse `state_file.spec_context.signals` when its `fingerprint` matches the current one (SKILL.md
-Procedure step 1) — do not rescan the spec. Otherwise scan `spec.md` and, when present beside it,
-`plan.md`, `data-model.md`, and `contracts/` (context only — requirements still come from
-`spec.md`), and record the anchor (heading or line) of every hit as `{lens, anchor}` in
-`spec_context.signals`.
+This step is the **only writer** of `spec_context.signals` (SKILL.md procedure step 1 records the
+fingerprint and checklist only). Reuse those signals when their `fingerprint` matches the current
+`spec_fingerprint` (SKILL.md Procedure step 1) — do not rescan the spec. Otherwise scan `spec.md`
+and, when present beside it, `plan.md`, `data-model.md` and `contracts/` (context only —
+requirements still come from `spec.md`), and record the anchor (heading or line) of every hit as
+`{lens, anchor}` in `spec_context.signals`.
 
 | Lens | Spec signal |
 |---|---|
@@ -203,7 +204,10 @@ the classification to `state_file` as `review_plan`:
 A reader must be able to tell "reviewed and clean" from "not reviewed": every lens above appears in
 the plan exactly once. The compact JSON verdict is unchanged; `state.json` carries the plan.
 
-**Replanning across iterations.** A fix loop usually re-invokes this skill on the same feature. When
-`state_file` already exists and `change_paths` is unchanged as a set, reuse the recorded plan and
-classification verbatim and skip Steps 1–3 (log `[Code Review] Plan: reused`). Recompute only when
-the path set changed.
+**Replanning across iterations.** A fix loop usually re-invokes this skill on the same feature.
+When SKILL.md step 3 finds an unchanged plan (`change_paths` unchanged as a set **and**
+`spec_context.fingerprint` equal to the current `spec_fingerprint`), it reuses the recorded plan
+and classification verbatim and does not re-run Steps 1–3 (log `[Code Review] Plan: reused`); this
+file is then loaded only for Step 4's active-lens checks. Recompute when the path set **or** the
+spec/context fingerprint changed: a spec edit that adds or tightens a numeric NFR must be able to
+change a lens's depth.

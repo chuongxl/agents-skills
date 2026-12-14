@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # Speckit Code Review
@@ -119,21 +119,25 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    `spec_path`, a non-empty `requirements` list and a `signals` array, reuse its `requirements`,
    `requirements_source` and `signals`, and skip the spec/context reads here and in review-plan.md
    Step 2 (log `[Code Review] spec context reused from iteration <n>`). Otherwise read the spec
-   (siblings as planning context only), build the requirement checklist above and the lens signals,
-   and record all of it as `spec_context` — never combine fields from two fingerprints.
+   (siblings as planning context only) and build the requirement checklist above. `review-plan.md`
+   Step 2 is the only writer of `spec_context.signals`; never combine fields from two
+   fingerprints.
 2. Resolve the git change set as review scope (union with `git diff <base_ref>...HEAD` when a
    `base_ref` was passed), applying `exclude_worktree_paths` and the Submodule Expansion rules
    above when supplied and when `.gitmodules` exists, respectively.
    This expanded set is what every area below means by "the git change set" — no area re-derives
    it independently.
-3. **Review plan** — load [references/review-plan.md](references/review-plan.md) once. It performs
-   the single path/spec classification for this review, decides which specialist lenses run
-   (`deep` / `light` / `skip` / `recommend-external`), and records both in `state_file` as
-   `review_plan`. The core five areas always run. When a previous `state_file` covers the same
-   `change_paths`, reuse its plan instead of recomputing. Run the lenses the plan activates as
-   review-plan.md Step 4 directs, merging each finding into the area that owns its prefix. When
-   `spec_context` is reused, review-plan.md Step 2 reads its `signals` instead of rescanning the
-   spec.
+3. **Review plan** — reuse first: when the previous `state_file` holds a `review_plan` whose
+   `change_paths` covers the same set **and** whose `spec_context.fingerprint` equals the
+   `spec_fingerprint` from step 1, reuse its stored classification and lens decisions instead of
+   recomputing them (never re-run review-plan.md Steps 1–3). Load
+   [references/review-plan.md](references/review-plan.md) only to run Step 4 for the lenses it
+   marks `light` or `deep`; when every lens is `skip`/`recommend-external`, do not load it at all.
+   Otherwise load it once; it performs the single path/spec classification for this review,
+   decides which specialist lenses run (`deep` / `light` / `skip` / `recommend-external`), and
+   records both in `state_file` as `review_plan`. The core five areas always run. Run the lenses
+   the plan activates as review-plan.md Step 4 directs, merging each finding into the area that
+   owns its prefix.
 3a. **Project guidelines (conditional)** — run when the supplied `project_context.linked_guidelines`
    is non-empty **or** `docs/guidelines/architecture.md` exists: load
    [references/project-guidelines-review.md](references/project-guidelines-review.md) and follow its
@@ -165,8 +169,9 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    undeclared new dependencies) into the standard results. Never activate on a bare marker or on a
    block whose version this skill does not support; skip silently in every other case.
 6. `Business cover = round(covered / total * 100)`.
-7. Write `state_file` (with `iteration` incremented from the previous pass, if any, and the
-   `spec_context` recorded in step 1 preserved), plus one detail file **per category that has
+7. Write `state_file` (with `iteration` incremented from the previous pass, if any, and this
+   pass's `spec_context` — fingerprint, requirements and the signals review-plan.md Step 2
+   recorded — preserved), plus one detail file **per category that has
    issues**. Skip empty categories; on `pass` write only
    `state_file`. The directory is stable across passes, so a category that no longer has findings
    must not leave a stale detail file behind: delete it, and drop it from `detail_files`.

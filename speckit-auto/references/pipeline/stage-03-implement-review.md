@@ -150,8 +150,10 @@ PHASE 2 — Code review loop
        [../shared/git-hooks.md](../shared/git-hooks.md) — the hook gate is owned here, so a hook
        that would reject the commit or push fails here, not at Stage 04. When the review detected
        no test runner, or the installed reviewer predates `state_file.checks`, run that
-       workspace's test command here once. Record per check
-       `{name, command, result}` in run state as `checks`; no detectable checks → record
+       workspace's test command here once. Keep the review's entries unchanged and **append**
+       each pipeline check in the same shape (`{name, workspace, command, result, coverage?}`;
+       `workspace: "<repo-root>"` for repo-level checks, no `coverage`) to run state as `checks`;
+       never rewrite an entry the review published. No detectable checks → record
        `checks: none detected` and exit. If a formatter or hook rewrote files after the review's
        test evidence was produced, that evidence is stale: re-run the test entry once for the
        touched workspaces before exiting.

@@ -33,15 +33,19 @@ explicit `"verification_yolo": true` lets `--yolo` run Stage 05 (with the scrubb
 ## 2. Update the project verification skill for this feature
 
 **Inputs and reuse.** Before invoking the update, compute
-`verification_ctx = {slug, spec_fingerprint, files_fingerprint}`: `slug` is the feature slug; both
+`verification_ctx = {slug, spec_fingerprint, files_fingerprint}`. `slug` is the feature slug; both
 fingerprints are `<path>:<git hash-object <path>>` lines, sorted by path and piped through
-`git hash-object --stdin` — one over `spec.md` + `plan.md`, one over every path changed between
-the Stage 03 merge-base and HEAD (`git diff --name-only <BASE_SHA>..HEAD`). When run state already
-holds a `verification_update.ctx` equal to
-`verification_ctx` and the mapped `features/<feature-slug>.md` still exists, skip the update call
-and go to step 3 (log `[Verification] feature map reused — inputs unchanged`). Otherwise run the
-update and, on success, record `verification_update = {ctx, result: "ok"}`. A re-entry that changed
-code produces a different `files_fingerprint`, so the map is updated as before.
+`git hash-object --stdin` — `spec_fingerprint` over `spec.md` + `plan.md`, `files_fingerprint` over
+every path changed between the Stage 03 merge-base and HEAD
+(`git diff --name-only <BASE_SHA>..HEAD`). For `--pr-fix` with no matching spec, hash the PR
+description and fix request
+instead in the same form (the files that carry them, or the literal text piped through
+`git hash-object --stdin`), so the context stays well defined and reusable. When run state already
+holds a `verification_update.ctx` equal to `verification_ctx` and the mapped
+`features/<feature-slug>.md` still exists, skip the update call and go to step 3 (log
+`[Verification] feature map reused — inputs unchanged`). Otherwise run the update and, on success,
+record `verification_update = {ctx, result: "ok"}` in run state. A re-entry that changed code
+produces a different `files_fingerprint`, so the map is updated as before.
 
 Invoke the `skill` tool with name `create-verification-skill`, in **update mode**: name the one
 feature this run just implemented (from the spec title / Jira summary) and pass the spec, plan,

@@ -16,7 +16,8 @@ site pushes differ:
 **Push policy — two pushes, never at Stage 04.** Stage 04 commits but never pushes: nothing is
 published before Stage 06's `pr-publish` gate. The branch is pushed at the Stage 02 spec/plan
 checkpoint and then once at Stage 06 after the final commit, so each round-trip carries all work
-since the previous one. A PR fix defers every push to its own Stage 06 procedure. When the Stage 06
+since the previous one; a Request-changes cycle that regenerates Stage 02 artifacts pushes again
+at that same gate. A PR fix defers every push to its own Stage 06 procedure. When the Stage 06
 commit contains both verification artifacts and the spec status change, use the spec-completion
 message and list the verification-artifact files in the body.
 

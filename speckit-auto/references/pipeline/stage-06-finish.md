@@ -34,8 +34,8 @@ After verification (or its skip) is settled, do the run's last commit and its on
    body. Use the shared conditional-commit rule if there is nothing to commit.
 4. Push once: sync and push the feature branch per shared/commit.md "Branch Sync + Push". Verify
    the remote branch carries the Stage 03/04 commits **and** this final commit. This is the run's
-   only feature-branch push; the Stage 02 gate push and the Stage 06 `pr-publish` step never
-   substitute for it.
+   only **implementation** push — the Stage 02 gate already pushed the spec/plan checkpoint, and
+   the Stage 06 `pr-publish` step is a gate that never pushes.
 
 Submodules: this push covers the parent and every submodule with local commits ahead of its pushed
 base, in the order [../shared/submodules.md](../shared/submodules.md) §3 requires.

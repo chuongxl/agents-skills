@@ -126,7 +126,7 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 
 2. **Define Scope** — Identify changed files from git (staged + unstaged), expanding any changed git submodule gitlink into its own file-level diff so submodule changes are actually reviewed, not skipped. With `base_ref`, scope is the union of `git diff <base_ref>...HEAD` and the working-tree change set. `exclude_worktree_paths` drops only the staged, unstaged and untracked changes of pre-existing unrelated paths — never their committed `base_ref...HEAD` changes; a path in both sets is reviewed at its committed `HEAD` version. This defines which code paths require review.
 
-3. **Plan the Review** — Classify the change set (paths plus a quick content grep) and the spec (`spec.md`, with `plan.md`, `data-model.md` and `contracts/` as context) to decide which specialist lenses apply and how deep: `deep`, `light`, `skip` (with reason) or `recommend-external` (DAST, load tests and other checks static review cannot do; never a finding). The five core areas always run. The same pass records the single path classification the guidelines pass later reuses, and a rerun on an unchanged change set reuses the stored plan instead of recomputing it. See [references/review-plan.md](references/review-plan.md).
+3. **Plan the Review** — Classify the change set (paths plus a quick content grep) and the spec (`spec.md`, with `plan.md`, `data-model.md` and `contracts/` as context) to decide which specialist lenses apply and how deep: `deep`, `light`, `skip` (with reason) or `recommend-external` (DAST, load tests and other checks static review cannot do; never a finding). The five core areas always run. The same pass records the single path classification the guidelines pass later reuses, and a rerun whose change set and spec/context fingerprint are unchanged reuses the stored plan without recomputing it (the file loads only when an active lens needs its Step 4 checks). See [references/review-plan.md](references/review-plan.md).
 
 3a. **Load Guidelines** — Optionally load the project-specific reference files (architecture.md, code-style.md, etc.) whose categories the plan already tagged, to incorporate team-defined standards. The diff is never re-classified; each reference file is discarded after use to avoid context bloat.
 
@@ -514,7 +514,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.3.0
+**Version:** 0.3.1
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

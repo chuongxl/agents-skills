@@ -11,10 +11,12 @@ change set.
      condition.
    - No previous scan in `state_file.sonar_scan` (first iteration of this review) → run the full
      scan, then record `{iteration, head, paths, result: "ok"}`.
-   - Previous scan exists → reuse its findings for every path it covered that has not changed
-     since, and scan only the paths that did change. When the MCP offers no path scoping, record
-     `result: "skipped: incremental unsupported"` and review those paths manually instead of
-     re-running the full scan.
+   - Previous scan exists → compute the changed set with
+     `git diff --name-only <sonar_scan.head>..HEAD` **union** the path field of
+     `git status --porcelain --untracked-files=all`; reuse its findings for every recorded path
+     outside that set and scan only the paths inside it. When the MCP offers no path scoping,
+     record `result: "skipped: incremental unsupported"` and review those paths manually instead
+     of re-running the full scan.
    - A changed path outside the recorded `paths` (a file the fix added) → run the full scan once and
      replace the record.
    - Prioritize high-severity SonarQube findings when merging (step 4).

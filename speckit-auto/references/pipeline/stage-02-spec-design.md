@@ -32,7 +32,7 @@ each one **once per artifact group** instead of once per step.
 |---|---|---|
 | github-speckit `specify` + `clarify`; superpowers design/spec approval in `brainstorming` | `spec-approval` | once, after the spec group is written and self-checked |
 | github-speckit `plan` + `checklist` + `tasks`; any existing superpowers plan approval | `plan-approval` | once, after the plan group is written; forward constraints are part of this same ask |
-| Stage 03 Entry confirmation, both providers | `implementation-start` | once, after the self-review gate and the commit gate |
+| Stage 03 Entry confirmation, both providers | `implementation-start` | once, after the self-review gate and before the Spec/Plan Commit + Push Gate |
 
 Immediately before the actual approval ask emit `gate_waiting` with `stage: "02-spec-design"`,
 the mapped gate, and optional composed question/options. Immediately after either response emit

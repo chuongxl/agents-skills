@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.16.0-blue)
+![Version](https://img.shields.io/badge/version-0.16.1-blue)
 
-**Version**: 0.16.0
+**Version**: 0.16.1
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
@@ -30,7 +30,7 @@ Speckit Auto forces the work through a fixed, auditable pipeline:
 2. **Implement against the spec.** Every task traces back to an acceptance criterion.
 3. **Review until it passes.** `speckit-code-review` compares the code to the spec and returns a
    strict JSON verdict. The loop fixes findings and re-reviews until the verdict is `pass`.
-4. **Publish the PR.** Commit, mark the spec `completed`, push once, and open a PR for review if authorized.
+4. **Publish the PR.** Commit, mark the spec `completed`, make the single implementation push, and open a PR for review if authorized.
 
 | You provide | You get |
 |-------------|---------|
@@ -57,7 +57,7 @@ flowchart LR
 | **01 Preflight + Intake** | Linked git worktree and feature branch; run events initialised; provider validated (missing framework is installed on confirmation); project context loaded from `docs/guidelines/architecture.md`; Jira/GitHub issue read | Provider install confirmation, only if missing |
 | **02 Spec / Design** | Spec, plan and tasks written by the provider, then self-reviewed; spec and plan committed before code | Review interviews, then a start-implementation confirmation |
 | **03 Implement + Review** | Implement, converge, run project checks, run `speckit-code-review`, fix, repeat until `pass`. A circuit breaker bounds runaway loops | None. This is a **no-stop zone** in both modes |
-| **04 Review + Commit** | Human reviews the result, then the implementation is committed (the single feature-branch push happens in Stage 06) | Implementation approval |
+| **04 Review + Commit** | Human reviews the result, then the implementation is committed (no push here; the implementation is pushed once in Stage 06) | Implementation approval |
 | **05 Verification** | Optional. Updates and runs the project's `verify-<app>` skill, then judges the evidence against the acceptance criteria | Pass / investigate confirmation |
 | **06 Complete + PR** | Tears down anything Stage 05 started, marks the spec `completed`, makes one final commit, pushes once, and opens a PR ready for review | `pr-publish` approval |
 
