@@ -137,20 +137,28 @@ PHASE 2 — Code review loop
   R2 — Read result.status
        IF "pass"   → go to R2c (project checks) — not yet an exit
        IF "failed" → go to R2b immediately. No summary, no turn end, no user question.
-  R2c — Project checks gate (after a review `pass`, both modes, no questions). Run the repo's
-       own checks for every touched workspace, best-effort detected from its manifests: test,
-       lint, typecheck, build (e.g. `package.json` scripts, `Makefile` targets, `go test ./...`,
-       `mvn -q test`, `pytest`), **plus every git hook check** (husky, pre-commit, lefthook,
-       lint-staged, pre-push) per [../shared/git-hooks.md](../shared/git-hooks.md), so a hook
-       that would reject the commit or push fails here, not at Stage 04. Record per check
-       `{name, command, result}` in run state as `checks`. No detectable checks → record
-       `checks: none detected` and exit.
+  R2c — Project checks gate (after a review `pass`, both modes, no questions). One owner per
+       check, so nothing runs twice: the review already executed the test suite for every
+       touched workspace and returned `state_file.checks` — reuse those entries verbatim (a
+       `pass` is the test check; a `fail` is a failing-test fix for R6; never re-run the suite at
+       the same HEAD). Run only what the review did not: build, lint and typecheck for each
+       touched workspace, detected best-effort from its manifests (e.g. `package.json` scripts,
+       `Makefile` targets, `go build ./...`, `mvn -q -DskipTests package`), **plus every git
+       hook check** (husky, pre-commit, lefthook, lint-staged, pre-push) per
+       [../shared/git-hooks.md](../shared/git-hooks.md) — the hook gate is owned here, so a hook
+       that would reject the commit or push fails here, not at Stage 04. When the review detected
+       no test runner, or the installed reviewer predates `state_file.checks`, run that
+       workspace's test command here once. Record per check
+       `{name, command, result}` in run state as `checks`; no detectable checks → record
+       `checks: none detected` and exit. If a formatter or hook rewrote files after the review's
+       test evidence was produced, that evidence is stale: re-run the test entry once for the
+       touched workspaces before exiting.
        IF all pass → EXIT STAGE 03 → load stage-04-finish.md immediately in the same turn
                      (default mode: Stage 04 human review; --yolo: YOLO auto-commit path)
        IF any fail → treat each failure as a CODE-*/TEST-* fix (R4 input, ONLY-code route), go to
-                     R6, then back to R1. A pre-existing failure proven on the base commit
-                     (run the same check at `BASE_SHA` once) is logged under `checks` as
-                     `pre-existing` and does not block.
+                     R6, then back to R1. A pre-existing failure is proven once by running that
+                     same check at `BASE_SHA`, logged under `checks` as `pre-existing`, and does
+                     not block.
        A check that cannot run (missing tool, no network) is `skipped: <reason>`, never a stop.
        The circuit breaker's `tests_failing` exit applies when the same check fails 5×.
   R2b — Empty-implementation guard: IF `Business cover` is 0% (or the review scope contains no
@@ -185,7 +193,9 @@ PHASE 2 — Code review loop
          implementation skill
        Do NOT end the turn after applying fixes — continue the flow immediately.
   R7 — Superpowers: re-run verification-before-completion scoped to the touched tasks/tests, then
-       go to R1 (never to R0 — r0_completed). Github-speckit: go straight to R1.
+       go to R1 (never to R0 — r0_completed). When the last review at the same HEAD already
+       recorded a passing test entry in `checks`, that is fresh evidence — do not repeat the run.
+       Github-speckit: go straight to R1.
 ```
 
 ## Loop Invariants

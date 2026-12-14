@@ -27,6 +27,9 @@ decorators, ORM lifecycle hooks) — report only when no registration or referen
 
 ## Checklist
 
+> When the `performance` lens is active, its items are owned there — check them once and do not
+> restate them here. With no active lens, this area covers them.
+
 - Logic errors — off-by-one, wrong conditionals/operators, faulty boolean logic
 - Complexity — deep nesting, long methods, high cyclomatic complexity
 - Maintainability — duplication, magic numbers, poor naming, misleading comments, tight coupling,

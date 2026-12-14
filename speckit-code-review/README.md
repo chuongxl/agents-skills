@@ -126,11 +126,11 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 
 2. **Define Scope** — Identify changed files from git (staged + unstaged), expanding any changed git submodule gitlink into its own file-level diff so submodule changes are actually reviewed, not skipped. With `base_ref`, scope is the union of `git diff <base_ref>...HEAD` and the working-tree change set. `exclude_worktree_paths` drops only the staged, unstaged and untracked changes of pre-existing unrelated paths — never their committed `base_ref...HEAD` changes; a path in both sets is reviewed at its committed `HEAD` version. This defines which code paths require review.
 
-3. **Plan the Review** — Classify the change set (paths plus a quick content grep) and the spec (`spec.md`, with `plan.md`, `data-model.md` and `contracts/` as context) to decide which specialist lenses apply and how deep: `deep`, `light`, `skip` (with reason) or `recommend-external` (DAST, load tests and other checks static review cannot do; never a finding). The five core areas always run. See [references/review-plan.md](references/review-plan.md).
+3. **Plan the Review** — Classify the change set (paths plus a quick content grep) and the spec (`spec.md`, with `plan.md`, `data-model.md` and `contracts/` as context) to decide which specialist lenses apply and how deep: `deep`, `light`, `skip` (with reason) or `recommend-external` (DAST, load tests and other checks static review cannot do; never a finding). The five core areas always run. The same pass records the single path classification the guidelines pass later reuses, and a rerun on an unchanged change set reuses the stored plan instead of recomputing it. See [references/review-plan.md](references/review-plan.md).
 
-3a. **Load Guidelines** — Optionally load project-specific reference files (architecture.md, code-style.md, etc.) to incorporate team-defined standards. Each reference file is discarded after use to avoid context bloat.
+3a. **Load Guidelines** — Optionally load the project-specific reference files (architecture.md, code-style.md, etc.) whose categories the plan already tagged, to incorporate team-defined standards. The diff is never re-classified; each reference file is discarded after use to avoid context bloat.
 
-4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially, with the planned specialist lenses folded into the area that owns their ID prefix. Each loads its reference file, performs analysis, records findings, and discards the reference.
+4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially, with the planned specialist lenses folded into the area that owns their ID prefix. Each loads its reference file, performs analysis, records findings, and discards the reference. Git hook checks are not a sixth area: the calling pipeline runs them in its own commit/push gate, and they are executed here only for a standalone invocation.
 
 5. **Advanced Project Guidelines Pass** — If project guidelines were loaded, run one additional pass per guideline file to catch cross-cutting concerns.
 
@@ -317,7 +317,7 @@ git checkout feature/user-login
 skill speckit-code-review
 
 # Output: compact JSON to stdout
-# Detail files written to .speckit/review-<spec-id>-<timestamp>/
+# Detail files written to .speckit/review-<spec-id>/
 ```
 
 ### With Explicit Spec Path
@@ -345,11 +345,11 @@ The skill is automatically invoked in the review phase; you never call it direct
   "status": "failed",
   "Business cover": "65%",
   "unit-test-coverage": "71.2%",
-  "state_file": ".speckit/review-010-1722348000/state.json",
+  "state_file": ".speckit/review-010/state.json",
   "detail_files": {
-    "business-gap": ".speckit/review-010-1722348000/business-gap.json",
-    "security": ".speckit/review-010-1722348000/security.json",
-    "unit-tests": ".speckit/review-010-1722348000/unit-tests.json"
+    "business-gap": ".speckit/review-010/business-gap.json",
+    "security": ".speckit/review-010/security.json",
+    "unit-tests": ".speckit/review-010/unit-tests.json"
   },
   "fixes": [
     {
@@ -384,7 +384,7 @@ The skill is automatically invoked in the review phase; you never call it direct
   "status": "pass",
   "Business cover": "100%",
   "unit-test-coverage": "87.5%",
-  "state_file": ".speckit/review-010-1722348000/state.json",
+  "state_file": ".speckit/review-010/state.json",
   "detail_files": {},
   "fixes": []
 }
@@ -401,7 +401,7 @@ Returned directly to caller with these fields (exact names and capitalization pr
 | `status` | string | `"pass"` or `"failed"` |
 | `Business cover` | string | e.g., `"85%"` — (requirements_met / total_requirements) × 100, rounded |
 | `unit-test-coverage` | string | e.g., `"82.1%"` or `"N/A"` if no test runner detected |
-| `state_file` | string | Path to resumable state; always included |
+| `state_file` | string | Path to resumable state (`.speckit/review-<spec-id>/state.json`, overwritten in place); always included |
 | `detail_files` | object | Map of category → file path; omit categories with no issues |
 | `fixes` | array | Top 3 most critical issues (high → medium → low severity); limit to 3 |
 
@@ -421,7 +421,7 @@ Each `fixes` entry:
 
 ### Detail Files (Tier 2)
 
-Written to `.speckit/review-<spec-id>-<timestamp>/` with full findings per category:
+Written to `.speckit/review-<spec-id>/` with full findings per category:
 
 **business-gap.json** — All FR-*/NFR-* findings plus:
 ```json
@@ -468,11 +468,12 @@ Written to `.speckit/review-<spec-id>-<timestamp>/` with full findings per categ
 
 ### State File
 
-`.speckit/review-<spec-id>-<timestamp>/state.json` contains:
+`.speckit/review-<spec-id>/state.json` contains:
 - Ordered issue inventory from all categories
-- `review_plan`: each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
+- `review_plan`: the change-set classification plus each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
+- `checks`: one entry per workspace test run (`name`, `workspace`, `command`, `result`, `coverage`) so `speckit-auto` reuses the evidence instead of repeating the suite
 - Current fix queue position (resumable)
-- Timestamp and spec ID for tracking
+- `iteration` and the spec ID, for resuming and tracking
 
 Used by speckit-auto to resume reviews without reloading verbose findings.
 
@@ -511,7 +512,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

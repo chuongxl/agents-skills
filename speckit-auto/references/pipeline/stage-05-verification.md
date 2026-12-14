@@ -102,7 +102,7 @@ No ask-tool confirmation (no `gate_waiting`/`gate_answered`) — the assessment 
   `investigate_loops`. After **3** mismatching passes with no `not met` criterion newly fixed,
   stop: emit `run_failed` with `reason.code: "review_loop_stuck"` (composed one-line message, no
   raw output), report the remaining `not met` criteria, and do not mark the spec completed or open
-  a PR. The implementation is already pushed (Stage 04).
+  a PR. The implementation is committed (Stage 04) and not yet pushed (Stage 06 owns the push).
 
 ### If Investigate Further
 
@@ -138,8 +138,8 @@ anything launched; trouble is a warning), then:
 1. Cleanup already ran above; confirm nothing launched is still running.
 2. Emit `run_failed` with `reason.code: "crashed"` (a one-line, composed message — never raw tool
    output) before reporting. On an event write error, stop and never emit `run_completed`.
-3. Report the exact error, and tell the user: the implementation is committed; feature runs pushed
-   it in Stage 04, while PR-fix runs have not pushed it. No spec was marked completed or new PR opened. They can fix the
+3. Report the exact error, and tell the user: the implementation is committed but not pushed
+   (Stage 06 owns the push). No spec was marked completed and no PR was opened. They can fix the
    problem and re-run, or disable verification via `/speckit-auto --integration <value>` and
    re-run.
 

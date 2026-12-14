@@ -9,10 +9,11 @@ Everything loaded here is cached and **never re-read**: the architecture context
 
 ## Step 1 — Load or Reuse architecture.md
 
-- **Inside the speckit-auto pipeline**: the Project Context (`arch_pattern`, `repo_map`,
-  `linked_guidelines`, `loaded_guidelines`) is already in memory — reuse it, do not re-read.
-- **Standalone**: read `docs/guidelines/architecture.md` once and cache it. If it does not exist,
-  skip this entire file and run the standard review only.
+- **Caller supplied a Project Context** (`arch_pattern`, `repo_map`, `linked_guidelines`,
+  `loaded_guidelines`): reuse those fields and do not re-read the file.
+- **Otherwise** (standalone, or a caller that passed no context): read
+  `docs/guidelines/architecture.md` once and cache it. If it does not exist, skip this entire file
+  and run the standard review only.
 
 Log `[Code Review] architecture.md loaded from docs/guidelines/` (or `reused from context`).
 
@@ -25,20 +26,15 @@ links as `{"<file stem>": "docs/guidelines/<filename>.md"}`. For example
 If there is no `References` section, fall back to scanning the whole file for relative `.md` links.
 If the map is still empty, skip Steps 3–6.
 
-## Step 3 — Classify Changed Files
+## Step 3 — Reuse the plan's classification
 
-Tag each changed file from the git diff (a file may take several tags); collect the union as
-`active_categories`.
+The review plan already tagged every changed file (review-plan.md Step 1). Take
+`active_categories` as the union of `guideline_tags` across `review_plan.classification`. Do **not**
+re-tag the diff with a second table.
 
-| Path pattern | Tag |
-|---|---|
-| `**/repositories/**`, `**/prisma/**`, `**/migrations/**`, `**/*.schema.*`, `**/*.entity.*` | `database` |
-| `**/domain/**`, `**/aggregates/**`, `**/entities/**`, `**/value-objects/**` | `domain` |
-| `**/workflow**`, `**/saga**`, `**/state-machine**`, `**/process**` | `workflow` |
-| `**/controllers/**`, `**/dto/**`, `**/presentation/**`, `**/routes/**` | `api` |
-| `**/auth/**`, `**/security/**`, `**/guards/**`, `**/jwt**` | `security` |
-| `**/*.spec.*`, `**/*.test.*`, `**/tests/**` | `testing` |
-| `**/config/**`, `**/env/**` | `config` |
+Only when no review plan was recorded (a caller that invoked this file alone) classify the changed
+files once using [review-plan.md](review-plan.md) Step 1 and keep that result for the rest of this
+pass.
 
 ## Step 4 — Load Matching Guideline Files
 

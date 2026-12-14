@@ -1,8 +1,9 @@
 # Shared: Commit + Push Procedure (Provider-Agnostic)
 
 Used by: the Stage 02 → Stage 03 spec/plan commit gate, the Stage 04 human-review commit (default
-mode), the Stage 04 YOLO auto-commit, and Stage 06's two commits (verification artifacts, spec
-completion). The procedure is identical; only the commit message source differs:
+mode), the Stage 04 YOLO auto-commit, and Stage 06's final commit (verification artifacts plus spec
+completion). The staging and commit procedure is identical; the message source and whether the call
+site pushes differ:
 
 | Call site | Message |
 |-----------|---------|
@@ -10,7 +11,14 @@ completion). The procedure is identical; only the commit message source differs:
 | Stage 04 default | asked from the user |
 | Stage 04 YOLO | auto: `feat(<artifact_id>): <short summary from the spec or Jira summary>` |
 | Stage 06 verification artifacts | auto: `chore(verify-<app>): update verification for <artifact_id>` |
-| Stage 06 spec completion | auto: `chore(spec): mark <artifact_id> completed` |
+| Stage 06 spec completion (same commit) | auto: `chore(spec): mark <artifact_id> completed` |
+
+**Push policy — two pushes, never at Stage 04.** Stage 04 commits but never pushes: nothing is
+published before Stage 06's `pr-publish` gate. The branch is pushed at the Stage 02 spec/plan
+checkpoint and then once at Stage 06 after the final commit, so each round-trip carries all work
+since the previous one. A PR fix defers every push to its own Stage 06 procedure. When the Stage 06
+commit contains both verification artifacts and the spec status change, use the spec-completion
+message and list the verification-artifact files in the body.
 
 `artifact_id` is always defined: the issue key (Jira key, or `gh-<n>`) in `--issue` runs, otherwise the artifact
 folder's prefix-slug (e.g. `007-user-export`). Never emit a literal `<issue_id>` placeholder.
@@ -76,7 +84,7 @@ Staging Safety Check → `git add -- <paths>` → `git commit -m "<message>"`. A
 hook (pre-commit, commit-msg) runs the Hook Failure Loop in [git-hooks.md](git-hooks.md) instead of
 failing; the same applies to every submodule and PR-fix commit.
 
-## Branch Sync + Push (Required)
+## Branch Sync + Push (Required — Stage 02 gate and Stage 06 only)
 
 After the commit decision (including the already-clean success path), sync and push **each
 submodule with local commits ahead of its pushed base first**, then the parent repo — same set
@@ -95,8 +103,8 @@ identified in "With Submodules" above:
 Repos with no submodules just run steps 2-4 once, against the parent repo — this is the original,
 unchanged single-repo behavior.
 
-The stage must leave the implementation commit(s) available on the remote feature branch (and, for
-every affected submodule, its own remote branch too).
+The stage must leave its commit(s) available on the remote feature branch (and, for every affected
+submodule, its own remote branch too).
 
 ## Reporting and Failure Handling
 

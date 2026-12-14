@@ -20,6 +20,10 @@ Validate that every requirement in the checklist is fully implemented in the cha
 
 ## Functional Checklist
 
+> These are requirement-coverage prompts. A technical concern that a specialist lens owns
+> (performance, api-contract, data-migration, security-*) is judged once there — never report a
+> second finding for the same defect.
+
 - Missing requirements (specified behavior not implemented)
 - Conflicting requirements (contradicts spec or another requirement)
 - Incorrect business logic (wrong calculations, rules, or workflow order)

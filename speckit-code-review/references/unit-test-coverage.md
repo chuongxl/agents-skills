@@ -2,6 +2,10 @@
 
 Run the project's test suite against the changed code and verify new code is covered at ≥ 80%.
 
+This area is the **single owner** of test/coverage execution for a pipeline review: the suite runs
+once per workspace root here, and the caller's project-checks gate reuses the result instead of
+running it again (SKILL.md Output Contract, `state_file.checks`).
+
 ## Step 1 — Detect Test Runner(s)
 
 Detect once per distinct workspace root touched by the review scope: the repo root, plus each
@@ -20,11 +24,12 @@ First match wins, per workspace root:
 | Gradle | `build.gradle` | `./gradlew test jacocoTestReport` |
 | .NET | `*.csproj` | `dotnet test --collect:"XPlat Code Coverage"` |
 
-Run each workspace root's command from inside that root (`cd <path> && <command>` for submodules).
-A workspace root with no runner detected contributes `"N/A"` for its own files only — it never
-blanks out coverage for files in a sibling workspace that does have a runner. If **every** touched
-workspace root has no runner, set `unit-test-coverage` to `"N/A (no test runner detected)"`, emit
-no `TEST-*` fixes, and skip the remaining steps (`N/A` counts as passing).
+Run each workspace root's command once (`cd <path> && <command>` for submodules) and use its result
+for both evidence and coverage. A workspace root with no runner detected contributes `"N/A"` for
+its own files only — it never blanks out coverage for files in a sibling workspace that does have a
+runner. If **every** touched workspace root has no runner, set `unit-test-coverage` to
+`"N/A (no test runner detected)"`, emit no `TEST-*` fixes, and skip the remaining steps (`N/A`
+counts as passing).
 
 ## Step 2 — Scope to Changed Files
 
@@ -68,5 +73,19 @@ untested scenario (e.g. `"No test covers the case where password validation fail
 ## Detail File — `unit-tests.json`
 
 Per-method coverage gap analysis plus the raw coverage summary.
+
+## Caller Evidence — `state_file.checks`
+
+Record one entry per workspace root in `state_file.checks`, so the calling pipeline does not repeat
+the run:
+
+```json
+{"name": "test", "workspace": "apps/api", "command": "npx jest --coverage", "result": "pass", "coverage": 84.2}
+```
+
+`result` is `pass`, `fail`, or `skipped: <reason>`. A non-zero test command is a blocking `TEST-*`
+finding (severity `high`) even when a coverage report still parses — a red suite never counts as a
+pass. A `fail` is also the caller's failing-test evidence for the same HEAD; it must not be re-run
+to confirm. `coverage` is omitted for `N/A` roots.
 
 > Discard this file from context after the Unit Test Coverage review area is complete.

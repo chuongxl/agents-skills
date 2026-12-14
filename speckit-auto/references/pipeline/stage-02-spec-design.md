@@ -25,13 +25,14 @@ recovery, not a stop.
 At actual entry emit `{type: "stage_started", stage: "02-spec-design"}` using the retained
 helper and JSON stdin invocation. A context-only resume does not replay it.
 
-Default mode retains every existing provider approval, not fewer and not extra:
+Default mode keeps every provider approval that gates the work, not fewer and not extra, but asks
+each one **once per artifact group** instead of once per step.
 
-| Existing approval | Stable `gate` |
-|---|---|
-| github-speckit `specify`, `clarify`; superpowers design/spec approval in `brainstorming` | `spec-approval` |
-| github-speckit `plan`, `checklist`, `tasks`; any existing superpowers plan approval | `plan-approval` |
-| Stage 03 Entry confirmation, both providers | `implementation-start` |
+| Existing approval | Stable `gate` | When it is asked |
+|---|---|---|
+| github-speckit `specify` + `clarify`; superpowers design/spec approval in `brainstorming` | `spec-approval` | once, after the spec group is written and self-checked |
+| github-speckit `plan` + `checklist` + `tasks`; any existing superpowers plan approval | `plan-approval` | once, after the plan group is written; forward constraints are part of this same ask |
+| Stage 03 Entry confirmation, both providers | `implementation-start` | once, after the self-review gate and the commit gate |
 
 Immediately before the actual approval ask emit `gate_waiting` with `stage: "02-spec-design"`,
 the mapped gate, and optional composed question/options. Immediately after either response emit
@@ -91,13 +92,16 @@ Guard". The instruction alone is never sufficient; always check the file.
   `brainstorming` and after the `writing-plans` self-review), explicitly check for gaps/concerns;
   if any, interview one question at a time, re-run the same step, re-check; do not advance until
   cleared.
-- **Approval gate after each step** (`specify`, `clarify`, `plan`, `checklist`, `tasks`): ask
-  "Do you approve the `<step>` result?" (`Approve` / `Request changes`). On change request, ask
-  what must change, capture exact edits, re-run the step. Then ask for forward constraints
-  (`None` / `Add constraints`) and append any to the next step's prompt.
-- `analyze` (github-speckit) and the end of `writing-plans` (superpowers) are **excluded** from a
-  separate interview — their approval is subsumed by the Stage 03 Entry confirmation. Never ask
-  both back-to-back.
+- **Approval gate per artifact group** — `spec-approval` once after `specify` + `clarify`, then
+  `plan-approval` once after `plan` + `checklist` + `tasks` (superpowers: after `brainstorming`,
+  then after `writing-plans`). Ask one question with three bounded options: `Approve` /
+  `Approve with constraints` / `Request changes`. On `Approve with constraints`, capture them in
+  the same exchange and append them to the next group's (or the implementation step's) prompt —
+  never a second forward-constraints ask. On change request, ask what must change, capture the
+  exact edits, re-run the affected steps, then re-ask the same group gate.
+- Steps inside a group are not approved individually. `analyze` (github-speckit) and the end of
+  `writing-plans` (superpowers) are **excluded** from a separate interview — their approval is
+  subsumed by the Stage 03 Entry confirmation. Never ask both back-to-back.
 - **Restart routing from human feedback**: requirement intent change → restart from `specify` /
   `brainstorming`; solution/architecture change → restart from `plan` / `writing-plans` structure;
   task/detail change → restart from `tasks` / `writing-plans` task breakdown.
@@ -122,6 +126,10 @@ Read-only check on the produced artifacts — not an interview:
 5. **Reuse & dependencies** (feature runs with `coding_rules` set; never for `--pr-fix`) —
    `plan.md` has the section, every new dependency carries all four fields, and no task
    hand-writes a concern the section assigns to a library.
+6. **Readiness** — the spec's acceptance criteria are testable and unambiguous.
+
+This gate is the single source of truth for artifact readiness: the YOLO Stage 03 Entry Gate below
+consumes its result instead of re-reading the artifacts.
 
 Fix failures at the source (re-invoke the corresponding provider step), re-run `analyze` /
 self-review, and re-verify. Re-run the gate after **any** Stage 02 artifact regeneration,
@@ -165,22 +173,16 @@ later pass.
 
 ### YOLO mode
 
-Do **not** skip this gate. Instead, delegate the review and approval to the agent itself:
+Do **not** skip this gate. Delegate the approval to the agent itself, but reuse the Mandatory
+Self-Review Gate result — do not read the artifacts a second time:
 
-1. Read `spec.md`, `plan.md`, and `tasks.md` in full.
-2. Evaluate against these criteria (same as the Mandatory Self-Review Gate plus readiness):
-   - Spec fully covers every requirement — no gaps.
-   - Plan and tasks have no placeholders (`TODO`, `TBD`, `...`, stubs).
-   - Every task has a valid `workspace` from `repo_map`.
-   - No conflicts or ambiguities flagged by the last `analyze` / self-review.
-   - Acceptance criteria in the spec are testable and unambiguous.
-   - With `coding_rules` set: the plan's `Reuse & dependencies` section is complete (check 5).
-3. **If all criteria pass** → auto-approve: log `[YOLO] Spec/plan self-approved — no gaps found`
-   and proceed to Spec/Plan Commit + Push Gate below.
-4. **If any criterion fails** → do not auto-approve yet. Fix the gap at its source (re-invoke
-   the corresponding provider step), re-run the Mandatory Self-Review Gate, then re-evaluate
-   here (max 2 fix+re-evaluate cycles). If still failing after 2 cycles → stop and report the
-   remaining gaps; do not enter Stage 03 with a failing plan.
+1. Require the Mandatory Self-Review Gate to have just passed on the current artifacts (all six
+   checks, including readiness). A failing check is fixed there, at its source.
+2. **All six pass** → auto-approve: log `[YOLO] Spec/plan self-approved — no gaps found` and
+   proceed to the Spec/Plan Commit + Push Gate below.
+3. **Any check failed** → do not auto-approve. Fix it at the source, re-run the Mandatory
+   Self-Review Gate, then re-evaluate here (max 2 fix+re-evaluate cycles). If still failing after
+   2 cycles → stop and report the remaining gaps; do not enter Stage 03 with a failing plan.
 
 ### Spec/Plan Commit + Push Gate (mandatory, both modes — runs after approval)
 

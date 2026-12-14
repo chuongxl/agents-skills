@@ -1,7 +1,13 @@
 # Git Hook Checks Review — `CODE-*` / `TEST-*`
 
-Loaded on every run. Whatever the project runs before `git commit` or `git push` must pass on the
-change set, or the caller's push will be rejected after the review already said `pass`.
+**Standalone invocations only.** A pipeline caller owns these checks: `speckit-auto` runs every
+hook command in its Stage 03 R2c gate (`speckit-auto/references/shared/git-hooks.md`) against the
+same change set, with the same pre-existing proof. When the caller reports hook results — now or by
+running R2c after this review — do not load this file and do not run the commands again.
+
+Load it only when no caller gate exists. Whatever the project runs before `git commit` or `git
+push` must pass on the change set, or the push will be rejected after the review already said
+`pass`.
 
 ## Steps
 

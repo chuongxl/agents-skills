@@ -8,8 +8,7 @@ JSON stdin invocation, not on context-only resume.
 ## Existing PR routing (`--pr-fix` only)
 
 Load [../pr-fix/stage-06-finish.md](../pr-fix/stage-06-finish.md). Follow its procedure
-after shared cleanup and verification-artifact commit steps 1–2 instead of feature steps 3–4
-and the feature-specific final report.
+after shared cleanup (step 1) instead of feature steps 2–3 and the feature-specific final report.
 
 ## 1. Clean (only if Stage 05 launched something)
 
@@ -19,36 +18,33 @@ by process name). Evidence artifacts are never deleted by this step — they sta
 `verify-<app>` named them in its Evidence section. A cleanup that fails to find what it expects to
 tear down is a warning, not a stop — log it and continue.
 
-## 2. Commit verification artifacts (only if Stage 05 ran)
+## 2. Mark Spec Completed + Final Commit (both modes)
 
-Commit the `.agents/skills/verify-<app>/` skill files and feature-map changes only — never the
-run's evidence/screenshots — via [../shared/commit.md](../shared/commit.md), call site "Stage 06
-verification artifacts". The conditional-commit rule applies: if the update-mode call in Stage 05
-produced no changes worth committing, skip this commit and log why.
-
-## 3. Mark Spec Completed + Follow-up Commit (both modes)
-
-After verification (or its skip) is settled:
+After verification (or its skip) is settled, do the run's last commit and its only feature push.
 
 1. Update the active spec (`specs/<feature_folder>/spec.md`): set the status field to `completed`
    or add `Status: completed`.
-2. Commit the status update: `git add <spec-path>` and
-   `git commit -m "chore(spec): mark <artifact_id> completed"`.
-   Use the shared conditional-commit rule if the spec is already completed and clean.
-3. After the completion commit, sync and push the feature branch again per shared/commit.md.
-   Verify that the completion commit is on the remote branch. Neither the earlier implementation
-   push nor the later PR step substitutes for this required final push.
+2. Stage the spec path plus, only when Stage 05 ran, the `.agents/skills/verify-<app>/` skill files
+   and feature-map changes — never the run's evidence/screenshots. When Stage 05's update-mode call
+   produced no changes, stage the spec alone and log why.
+3. Make **one** commit, using [../shared/commit.md](../shared/commit.md): the message is
+   `chore(spec): mark <artifact_id> completed`, or
+   `chore(verify-<app>): update verification for <artifact_id>` when the commit contains only
+   verification artifacts and the spec was already completed. List the other staged paths in the
+   body. Use the shared conditional-commit rule if there is nothing to commit.
+4. Push once: sync and push the feature branch per shared/commit.md "Branch Sync + Push". Verify
+   the remote branch carries the Stage 03/04 commits **and** this final commit. This is the run's
+   only feature-branch push; the Stage 02 gate push and the Stage 06 `pr-publish` step never
+   substitute for it.
 
-Submodules: the push in item 3 covers the parent and every submodule with local commits ahead of
-its pushed base, per the Branch Sync + Push section of
-[../shared/commit.md](../shared/commit.md).
+Submodules: this push covers the parent and every submodule with local commits ahead of its pushed
+base, per the Branch Sync + Push section of [../shared/commit.md](../shared/commit.md).
 
-## 4. Open the Pull Request (both providers)
+## 3. Open the Pull Request (both providers)
 
-**Runs only after ALL of the above have succeeded** (human approval or YOLO auto-approve,
-implementation commit/push, verification when enabled, spec completion commit and its verified
-push). Never run in Stage 03,
-never before approval, never to commit or push code. The step is non-blocking: a failure is
+**Runs only after ALL of the above have succeeded** (human approval or YOLO auto-approve, the
+implementation commit, verification when enabled, and the final commit and its verified push).
+Never run in Stage 03, never before approval, never to commit or push code. The step is non-blocking: a failure is
 logged and does not affect pipeline success. No PR is required to complete the pipeline.
 
 ### Authorization
@@ -57,7 +53,7 @@ Opening a PR publishes the branch and its diff to everyone with repository acces
 watchers, and triggers CI and bots. The implementation-approval gate covers the implementation
 only — it is not an authorization to publish.
 
-- **Default mode** — ask once, after the spec-completion push and before any PR command.
+- **Default mode** — ask once, after the final push and before any PR command.
   Immediately before the ask emit `gate_waiting` with `stage: "06-finish"` and
   `gate: "pr-publish"`; immediately after the response emit `gate_answered` with the same
   stage/gate and no answer text. Show the branch, the base branch, the title, and the full body
@@ -118,14 +114,11 @@ ask). One repo's failure never stops another's attempt. Record the outcome per r
 
 ## Failure Handling
 
-- Spec status update or completion commit fails → stop and report the exact error; do not claim
-  pipeline success without the completion commit.
-- A verification-artifact commit that was actually needed failing, a failed push, or an unresolved
-  rebase → stop and report (shared/commit.md).
-- On these hard exits emit `run_failed` with `reason.code: "git_error"` for git failures or
-  `crashed` for spec-file write failures, before reporting. Do not duplicate a terminal event
-  already emitted by shared/commit.md. On an event write error, stop and never emit
-  `run_completed` or claim success.
+- A spec status update that cannot be written, or a final commit/push that was actually needed
+  failing, is a hard stop: emit one `run_failed` (`crashed` for the spec-file write, `git_error`
+  for commit/push per shared/commit.md) and report the exact error — never claim pipeline success
+  without the completion commit. shared/commit.md owns the event for its own failures; do not
+  duplicate it.
 - PR creation failures are per-repo non-blocking — never a stage-level stop.
 
 ## Final Report
@@ -134,8 +127,8 @@ At completion report: resolved provider, `speckit-code-review` final status (`pa
 verification outcome (`verification: skipped`, `passed` or `unavailable`, plus
 `investigate_loops: N` if Stage 05 looped at least once; in YOLO, `passed` means auto-assessed clean against the spec, not human-confirmed; list any
 `unverifiable` criteria),
-the implementation commit(s) (from Stage 04), the verification-artifact commit (if any), the spec
-completion commit hash, pushed branches, and per-repo PR outcomes (URL, "already existed", or "no
+the implementation commit(s) (from Stage 04), the final commit hash (spec completion, plus verification artifacts when
+present), the pushed branch, and per-repo PR outcomes (URL, "already existed", or "no
 PR opened" when the human skipped the `pr-publish` gate or creation failed). In YOLO mode, state
 that the PR was opened under `--yolo` authorization rather than a human `pr-publish` approval.
 In `--issue` mode, update the execution report first (Stage 01 §7).
