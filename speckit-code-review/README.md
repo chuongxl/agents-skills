@@ -116,7 +116,7 @@ The skill is automatically invoked by `speckit-auto` during the implementation p
 speckit-auto --yolo  # Launches brainstorming → implementation → review loop
 ```
 
-Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-review` manually — the tool manages the review cycle.
+Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-review` manually — the tool manages the review cycle. The pipeline passes the Stage 01 Project Context as `project_context`, so the guidelines pass reuses it instead of re-reading `docs/guidelines/architecture.md` on every fix iteration, and the SonarQube scan is bounded to the first iteration plus paths that changed since it ran.
 
 ## How It Works
 
@@ -193,7 +193,7 @@ The plan is written to `state.json` as `review_plan`, listing every lens as revi
 - Detects cyclomatic complexity exceeding thresholds (>10 branches)
 - Identifies code duplication (>3 consecutive identical lines)
 - Flags unused imports, unreachable code, and shadowed variables
-- SonarQube integration (when available) for language-specific metrics
+- SonarQube integration (when available) for language-specific metrics, scanned once per change set rather than once per fix iteration
 
 ### Security (SEC-*)
 
@@ -472,6 +472,7 @@ Written to `.speckit/review-<spec-id>/` with full findings per category:
 - Ordered issue inventory from all categories
 - `review_plan`: the change-set classification plus each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
 - `checks`: one entry per workspace test run (`name`, `workspace`, `command`, `result`, `coverage`) so `speckit-auto` reuses the evidence instead of repeating the suite
+- `sonar_scan`: `iteration`, `head`, `paths` and `result` of the last SonarQube scan, so a later iteration scans only what changed
 - Current fix queue position (resumable)
 - `iteration` and the spec ID, for resuming and tracking
 
@@ -512,7 +513,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.2.0
+**Version:** 0.2.1
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

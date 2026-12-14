@@ -38,10 +38,12 @@ the `repo_map` (so each file lands in the right workspace), any relevant guideli
 Every step goes through the `skill` tool (run contract, Invocation Channel); after each call apply
 the adapter's Step Completion Protocol before continuing the loop. `speckit-code-review` runs
 **inline** via the `skill` tool — never as a background agent — and always with the spec path
-passed explicitly (`specs/<feature_folder>/spec.md`). When `coding_rules` is set, also pass it
-as the `coding_rules` input so the review uses the block cached at Stage 01, not a file that may
-have changed mid-run. An unresolvable skill is a provider
-validation failure → adapter install recovery, not a stop.
+passed explicitly (`specs/<feature_folder>/spec.md`). Always pass the Stage 01 Project Context as
+the `project_context` input (`arch_pattern`, `repo_map`, `linked_guidelines`, `loaded_guidelines`),
+so the guidelines pass reuses it instead of re-reading `docs/guidelines/architecture.md` on every
+fix iteration. When `coding_rules` is set, also pass it as the `coding_rules` input so the review
+uses the block cached at Stage 01, not a file that may have changed mid-run. An unresolvable skill
+is a provider validation failure → adapter install recovery, not a stop.
 
 ## Large Scope (condensed)
 
@@ -130,8 +132,9 @@ PHASE 2 — Code review loop
        - apply Critical/Important findings immediately (TDD); log Minor findings
        - once it returns findings, set r0_completed = true and skip R0 on every later re-entry
          (speckit-code-review is the authoritative gate)
-  R1 — Invoke speckit-code-review with the explicit spec path AND `base_ref` = `BASE_SHA`
-       (merge-base with the base branch); receive the JSON result. Passing `base_ref` keeps
+  R1 — Invoke speckit-code-review with the explicit spec path, `base_ref` = `BASE_SHA`
+       (merge-base with the base branch), the Stage 01 `project_context`, and `coding_rules` when
+       set; receive the JSON result. Passing `base_ref` keeps
        checkpoint-committed implementation in the review scope — without it the review sees
        only uncommitted changes and a clean tree falsely reports `Business cover: 0%`.
   R2 — Read result.status

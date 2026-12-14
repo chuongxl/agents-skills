@@ -51,9 +51,11 @@ authorized destinations.
    and never infer it from repo contents: a missing framework installation is handled by install
    recovery, never by switching provider.
 
-3. **Provider validation is mandatory** at startup and before each later provider invocation. If
-   the provider's skills are missing/unresolvable at any point, trigger the adapter's install
-   recovery immediately and continue in the same turn once it passes.
+3. **Provider validation is mandatory** at startup and once at each later stage entry — not before
+   every provider call, which would re-probe the same skills several times inside one stage. If a
+   skill is missing/unresolvable at any point (including mid-stage), treat that resolution failure
+   as a provider validation failure: trigger the adapter's install recovery immediately and continue
+   in the same turn once it passes.
 
 4. **Post-install validation failure is a hard stop.** If recovery ran but validation still
    fails, stop and ask the user to restart the host session, then re-run `speckit-auto`.

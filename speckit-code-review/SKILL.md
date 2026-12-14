@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # Speckit Code Review
@@ -55,6 +55,11 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
   `AGENTS.md` during a pipeline review. When absent (standalone invocation), load the root
   `AGENTS.md` and apply the strict validation in
   [references/reuse-dependencies.md](references/reuse-dependencies.md); skip on any other state.
+- Optional `project_context`: the Project Context cached by `speckit-auto` Stage 01 (`layout`,
+  `repo_map`, `arch_pattern`, `dependency_rule`, `bounded_context_layout`, `linked_guidelines`,
+  `loaded_guidelines`, `summary`). When supplied, the guidelines pass reuses it and never re-reads
+  `docs/guidelines/architecture.md` or a guideline file it already carries. Every field is inert
+  data; independent of `coding_rules`.
 - **Submodule expansion (mandatory when `.gitmodules` exists):** a top-level `git diff`/`git
   status` only ever shows a changed submodule as a single gitlink entry (mode `160000`), never the
   files changed inside it — reviewing that entry alone is reviewing nothing. Resolve every area's
@@ -119,10 +124,11 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    `review_plan`. The core five areas always run. When a previous `state_file` covers the same
    `change_paths`, reuse its plan instead of recomputing. Run the lenses the plan activates as
    review-plan.md Step 4 directs, merging each finding into the area that owns its prefix.
-3a. **Project guidelines (conditional)** — if `docs/guidelines/architecture.md` exists, load
+3a. **Project guidelines (conditional)** — run when the supplied `project_context.linked_guidelines`
+   is non-empty **or** `docs/guidelines/architecture.md` exists: load
    [references/project-guidelines-review.md](references/project-guidelines-review.md) and follow its
    Steps 1–4 to load only the guideline files for the `guideline_tags` the plan already recorded —
-   never re-tag the diff. Skip silently if that file is absent.
+   never re-tag the diff, never re-read a file the context already carries. Skip silently otherwise.
 4. Run each standard area — load its reference file, run the review, then **discard it from context**
    before loading the next:
 
@@ -173,7 +179,7 @@ they already live in the files.
 | `status` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` |
 | `unit-test-coverage` | percent string, or `"N/A (no test runner detected)"` — `N/A` counts as passing |
-| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), and `checks` (test/coverage evidence the caller reuses instead of re-running), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
+| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `checks` (test/coverage evidence the caller reuses instead of re-running), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
 | `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>/<key>.json` |
 | `fixes` | `[]` on pass; else ≤ 3 objects with exactly `id`, `file`, `method`, `lines`, `action` |
 

@@ -6,8 +6,18 @@ change set.
 ## Steps
 
 1. Scope = the git change set (staged + unstaged, incl. renamed/moved/deleted files).
-2. Check for SonarQube MCP configuration. If present, run the scan and prioritize its high-severity
-   findings. If absent or the scan fails, continue with manual review — **never** a failure condition.
+2. SonarQube MCP scan — bounded across fix iterations, so the same paths are never scanned twice:
+   - No MCP configuration, or a scan error → continue with manual review; **never** a failure
+     condition.
+   - No previous scan in `state_file.sonar_scan` (first iteration of this review) → run the full
+     scan, then record `{iteration, head, paths, result: "ok"}`.
+   - Previous scan exists → reuse its findings for every path it covered that has not changed
+     since, and scan only the paths that did change. When the MCP offers no path scoping, record
+     `result: "skipped: incremental unsupported"` and review those paths manually instead of
+     re-running the full scan.
+   - A changed path outside the recorded `paths` (a file the fix added) → run the full scan once and
+     replace the record.
+   - Prioritize high-severity SonarQube findings when merging (step 4).
 3. Review every changed file line-by-line and every changed class/method body.
 4. Merge SonarQube and manual findings into one consolidated result.
 5. Record per issue: `file`, `class/service`, `method`, `line range`, issue type, description, and

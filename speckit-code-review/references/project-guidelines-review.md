@@ -1,8 +1,8 @@
 # Project Guidelines Advanced Review
 
-Loaded when `docs/guidelines/architecture.md` exists. Uses the project's own architecture doc and the
-files it links as the authoritative ruleset for a project-specific review layer on top of the
-standard areas.
+Loaded when the caller supplies a Project Context with linked guidelines, or
+`docs/guidelines/architecture.md` exists. Uses the project's own architecture doc and the files it
+links as the authoritative ruleset for a project-specific review layer on top of the standard areas.
 
 Everything loaded here is cached and **never re-read**: the architecture context, each guideline file
 (in `loaded_guidelines[<stem>]`), the `reference_map`, and the active category set.
@@ -19,11 +19,13 @@ Log `[Code Review] architecture.md loaded from docs/guidelines/` (or `reused fro
 
 ## Step 2 — Build the Reference Map
 
-Scan `architecture.md` for a `References` section at any heading level and collect its relative `.md`
-links as `{"<file stem>": "docs/guidelines/<filename>.md"}`. For example
-`- [Database Rules](database.md)` yields `{"database": "docs/guidelines/database.md"}`.
+When the Project Context was supplied, take `reference_map` from its `linked_guidelines` (stem →
+repo-relative path) — do not read `architecture.md` again. Otherwise scan `architecture.md` for a
+`References` section at any heading level and collect its relative `.md` links as
+`{"<file stem>": "docs/guidelines/<filename>.md"}`. For example `- [Database Rules](database.md)`
+yields `{"database": "docs/guidelines/database.md"}`. With no `References` section, fall back to
+scanning the whole file for relative `.md` links.
 
-If there is no `References` section, fall back to scanning the whole file for relative `.md` links.
 If the map is still empty, skip Steps 3–6.
 
 ## Step 3 — Reuse the plan's classification
