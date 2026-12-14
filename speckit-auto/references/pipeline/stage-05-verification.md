@@ -37,7 +37,8 @@ explicit `"verification_yolo": true` lets `--yolo` run Stage 05 (with the scrubb
 fingerprints are `<path>:<git hash-object <path>>` lines, sorted by path and piped through
 `git hash-object --stdin` — `spec_fingerprint` over `spec.md` + `plan.md`, `files_fingerprint` over
 every path changed between the Stage 03 merge-base and HEAD
-(`git diff --name-only <BASE_SHA>..HEAD`). For `--pr-fix` with no matching spec, hash the PR
+(`git diff --name-only <BASE_SHA>..HEAD`), writing `<path>:deleted` for a path that no longer
+exists (`git hash-object` fails on a missing file). For `--pr-fix` with no matching spec, hash the PR
 description and fix request
 instead in the same form (the files that carry them, or the literal text piped through
 `git hash-object --stdin`), so the context stays well defined and reusable. When run state already

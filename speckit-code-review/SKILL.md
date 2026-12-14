@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.3.2"
+  version: "0.3.3"
 ---
 
 # Speckit Code Review
@@ -133,7 +133,7 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    This expanded set is what every area below means by "the git change set" — no area re-derives
    it independently.
 3. **Review plan** — reuse first: when the previous `state_file` holds a `review_plan` whose
-   `change_paths` covers the same set **and** whose `spec_context.fingerprint` equals the
+   `change_paths` equals the current change set (as a set) **and** whose `spec_context.fingerprint` equals the
    `spec_fingerprint` from step 1, reuse its stored classification and lens decisions instead of
    recomputing them from scratch. Paths keep their names across fix iterations while their content
    changes, so reuse is **content-checked**: for every path whose current `git hash-object --

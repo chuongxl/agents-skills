@@ -514,7 +514,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.3.2
+**Version:** 0.3.3
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

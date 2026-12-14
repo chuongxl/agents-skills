@@ -20,6 +20,10 @@ with per-step `test-driven-development` and `systematic-debugging` on failures.
 
 At actual entry or re-entry emit `{type: "stage_started", stage: "03-implement-review"}` via the
 shared JSON stdin invocation. Do not replay it merely because context resumed.
+At the first actual entry, before any implementation step, set `implementation_started: true` in
+run state. Implementers commit as they go (and PHASE 2 may add a checkpoint commit), so from here on
+the branch can carry unpushed implementation commits; a later Stage 02 re-entry reads this flag to
+defer its push.
 No waiting events or questions are added in this no-stop stage. Review/test failures and
 plan regeneration remain working iterations, not terminal events; do not finish this stage
 until the authoritative review passes.
@@ -214,13 +218,15 @@ Freshness key for reused test evidence. Run it inside the workspace root (`git -
 submodule):
 
 ```bash
-{ git rev-parse HEAD; git diff HEAD --binary; git ls-files --others --exclude-standard |
+{ git rev-parse HEAD; git diff HEAD --binary --submodule=diff; git ls-files --others --exclude-standard |
   while IFS= read -r f; do printf '%s:%s\n' "$f" "$(git hash-object -- "$f")"; done; } |
   git hash-object --stdin
 ```
 
 Run scratch (`.speckit/`, `.superpowers/`) is git-ignored, so writing review or run state does not
-change it.
+change it. `--submodule=diff` puts uncommitted edits inside a submodule into the parent's
+fingerprint; a plain diff shows only a fixed `-dirty` marker, so a second edit there would leave
+the fingerprint unchanged and stale test evidence would be reused.
 
 ## Loop Invariants
 

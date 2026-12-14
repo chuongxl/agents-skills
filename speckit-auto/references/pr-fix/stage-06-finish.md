@@ -1,7 +1,8 @@
 # PR fix: Stage 06 update and completion
 
 Perform cleanup (shared Stage 06 step 1) and the run-owned final commit using the commit procedure
-of shared step 2, scoped to this run; the push and PR update below replace feature steps 2–3. Never
+of shared step 2, scoped to this run; the push and PR update below replace the feature push (shared
+step 2 item 4) and step 3. Never
 mark an unrelated spec completed. Default mode asks the existing `pr-publish` gate
 to authorize updating the resolved existing PR head, showing its URL, repository, branch and
 commits, marking any commit that is neither in the fetched PR head nor made by this run as extra; declining stops without a push or completion event and emits `run_failed` with

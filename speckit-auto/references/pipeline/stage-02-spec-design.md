@@ -198,12 +198,13 @@ skip per the conditional-commit rule (success path). A failed commit/push here i
 — stop with the exact error; never enter Stage 03 without this succeeding (or being a legitimate
 no-op).
 
-**Re-entry after an implementation commit — commit, do not push.** When run state has
-`implementation_committed: true` (Stage 04 already committed code, and Stage 05 "Investigate
-further", a YOLO mismatch or a Stage 04 Request changes routed back here), pushing the branch
-would also publish that unpushed, not-yet-verified implementation. Commit the regenerated
-artifacts only, skip Branch Sync + Push, and log `[Push] deferred to Stage 06 — branch carries an
-unpushed implementation commit`. Stage 06's single push carries them.
+**Re-entry after implementation started — commit, do not push.** When run state has
+`implementation_started: true` (Stage 03 already ran, so a Stage 04 Request changes, a Stage 05
+"Investigate further" or a YOLO mismatch routed back here), the branch may carry implementation
+commits: implementers commit as they go, and Stage 04 may have committed too. Pushing the branch
+would publish that not-yet-approved or not-yet-verified code. Commit the regenerated artifacts
+only, skip Branch Sync + Push, and log `[Push] deferred to Stage 06 — branch may carry unpushed
+implementation commits`. Stage 06's single push carries them.
 
 After the required spec/plan commit (and its push, unless deferred above) succeed, emit
 `{type: "stage_finished", stage: "02-spec-design"}`.

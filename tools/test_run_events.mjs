@@ -568,6 +568,26 @@ test('security hardening instructions stay in place', () => {
   assert.match(readSkill('references/pipeline/stage-06-finish.md'), /never paste the ticket description/i);
 });
 
+test('implementation is never pushed before Stage 06', () => {
+  const stage3 = readSkill('references/pipeline/stage-03-implement-review.md');
+  assert.match(stage3, /implementation_started: true/);
+  const stage2 = readSkill('references/pipeline/stage-02-spec-design.md');
+  assert.match(stage2, /`implementation_started: true`[\s\S]*skip Branch Sync \+ Push/);
+  assert.match(readSkill('references/shared/commit.md'), /implementation_started: true/);
+  const stage4 = readSkill('references/pipeline/stage-04-finish.md');
+  assert.doesNotMatch(stage4, /commit \+ push\s+the regenerated Stage 02 artifacts/);
+  assert.doesNotMatch(stage4, /implementation_committed/);
+  assert.doesNotMatch(stage2, /implementation_committed/);
+});
+
+test('tree fingerprint includes uncommitted submodule edits', () => {
+  const review = fs.readFileSync(
+    new URL('../speckit-code-review/references/unit-test-coverage.md', import.meta.url), 'utf8');
+  for (const text of [readSkill('references/pipeline/stage-03-implement-review.md'), review]) {
+    assert.match(text, /git diff HEAD --binary --submodule=diff/);
+  }
+});
+
 test('pr-fix push stays non-force and emits pr_updated, not pr_opened', () => {
   const stage6 = readSkill('references/pr-fix/stage-06-finish.md');
   assert.doesNotMatch(stage6, /--force|--force-with-lease/);

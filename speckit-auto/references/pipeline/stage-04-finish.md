@@ -31,8 +31,9 @@ PR push until Stage 06. Report the actual review type and do not claim a push he
    task/detail change → `tasks` / `writing-plans` (task breakdown); code-only change →
    implementation step / direct edits under TDD.
 3. **Restart through, not just at, that step**: re-run every downstream Stage 02 step in order so
-   no derived artifact is left stale, re-run the Stage 02 mandatory self-review gate, commit + push
-   the regenerated Stage 02 artifacts via the Spec/Plan Commit Gate (Stage 02), then re-enter the
+   no derived artifact is left stale, re-run the Stage 02 mandatory self-review gate, commit
+   the regenerated Stage 02 artifacts via the Spec/Plan Commit Gate (Stage 02) — commit only, its
+   push is deferred to Stage 06 because Stage 03 already ran — then re-enter the
    **full** Stage 03 flow (PHASE 1 + PHASE 2) until `status = pass` — the no-stop rules apply
    again for that re-entry.
 4. Return to this gate and repeat until approved.
@@ -71,9 +72,7 @@ Emit no human waiting/answered events for this skipped review or commit-message 
 ## Handoff (both modes)
 
 After the implementation commit succeeded (or was skipped because nothing needed committing — see
-[../shared/commit.md](../shared/commit.md)'s conditional-commit rule), set
-`implementation_committed: true` in run state (a later Stage 02 re-entry reads it to defer its
-push), emit `{type: "stage_finished", stage: "04-finish"}`, then load
+[../shared/commit.md](../shared/commit.md)'s conditional-commit rule), emit `{type: "stage_finished", stage: "04-finish"}`, then load
 [stage-05-verification.md](stage-05-verification.md) and enter Stage 05 in the same turn. Stage 05
 (conditional verification) runs next and hands off to Stage 06, which owns cleanup, spec
 completion, the final push, the pull request, and the terminal `run_completed`. Stage 04 never

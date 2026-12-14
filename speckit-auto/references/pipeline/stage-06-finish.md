@@ -8,7 +8,8 @@ JSON stdin invocation, not on context-only resume.
 ## Existing PR routing (`--pr-fix` only)
 
 Load [../pr-fix/stage-06-finish.md](../pr-fix/stage-06-finish.md). Follow its procedure
-after shared cleanup (step 1) instead of feature steps 2–3 and the feature-specific final report.
+after shared cleanup (step 1): it reuses step 2's staging and commit procedure but replaces the
+feature push (step 2 item 4), step 3 and the feature-specific final report.
 
 ## 1. Clean (only if Stage 05 launched something)
 
@@ -24,9 +25,10 @@ After verification (or its skip) is settled, do the run's last commit and its on
 
 1. Update the active spec (`specs/<feature_folder>/spec.md`): set the status field to `completed`
    or add `Status: completed`.
-2. Stage the spec path plus, only when Stage 05 ran, the `.agents/skills/verify-<app>/` skill files
-   and feature-map changes — never the run's evidence/screenshots. When Stage 05's update-mode call
-   produced no changes, stage the spec alone and log why.
+2. Stage the spec path plus, only when Stage 05 ran, every `.agents/skills/verify-<app>/` skill
+   file and feature-map change present in the worktree — whichever Stage 05 pass of this run wrote
+   it, because a later pass may reuse the map and skip the update call — never the run's
+   evidence/screenshots. When there are no such changes, stage the spec alone and log why.
 3. Make **one** commit, using [../shared/commit.md](../shared/commit.md): the message is
    `chore(spec): mark <artifact_id> completed`, or
    `chore(verify-<app>): update verification for <artifact_id>` when the commit contains only

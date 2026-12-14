@@ -89,10 +89,11 @@ pass. `coverage` is omitted for `N/A` roots.
 
 `tree_fingerprint` pins the evidence to the exact code it ran on. HEAD alone is not enough: fix
 iterations change the worktree without committing. Compute it in the workspace root **immediately
-before** running the command:
+before** running the command (`--submodule=diff` includes uncommitted edits inside submodules,
+which a plain diff reduces to a fixed `-dirty` marker):
 
 ```bash
-{ git rev-parse HEAD; git diff HEAD --binary; git ls-files --others --exclude-standard |
+{ git rev-parse HEAD; git diff HEAD --binary --submodule=diff; git ls-files --others --exclude-standard |
   while IFS= read -r f; do printf '%s:%s\n' "$f" "$(git hash-object -- "$f")"; done; } |
   git hash-object --stdin
 ```
