@@ -548,7 +548,11 @@ test('security hardening instructions stay in place', () => {
 
   const intake = readSkill('references/pipeline/stage-01-intake.md');
   assert.doesNotMatch(intake, /submodule update --init --recursive/);
-  assert.match(intake, /protocol\.file\.allow=never/);
+  assert.match(intake, /\.\.\/shared\/submodules\.md/);
+  const submodules = readSkill('references/shared/submodules.md');
+  assert.match(submodules, /protocol\.file\.allow=never/);
+  assert.match(submodules, /protocol\.ext\.allow=never/);
+  assert.doesNotMatch(submodules, /submodule update --init --recursive/);
   assert.match(intake, /jira-intake\.md/);
   assert.match(intake, /commit_ticket/);
 

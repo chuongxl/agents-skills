@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.16.1-blue)
+![Version](https://img.shields.io/badge/version-0.16.2-blue)
 
-**Version**: 0.16.1
+**Version**: 0.16.2
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed

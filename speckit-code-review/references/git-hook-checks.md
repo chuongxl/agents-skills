@@ -1,11 +1,11 @@
 # Git Hook Checks Review — `CODE-*` / `TEST-*`
 
-**Standalone invocations only.** A pipeline caller owns these checks: `speckit-auto` runs every
-hook command in its Stage 03 R2c gate (`speckit-auto/references/shared/git-hooks.md`) against the
-same change set, with the same pre-existing proof. When the caller reports hook results — now or by
-running R2c after this review — do not load this file and do not run the commands again.
+**Skipped when the caller owns hooks.** When the `caller_gates` input contains `"git-hooks"`,
+the caller (`speckit-auto` Stage 03 R2c) runs every hook command against the same change set, with
+the same pre-existing proof: do not load this file and do not run the commands. The decision rests
+on that input alone, never on which other inputs were passed.
 
-Load it only when no caller gate exists. Whatever the project runs before `git commit` or `git
+Load it whenever `caller_gates` is absent or lacks `"git-hooks"`. Whatever the project runs before `git commit` or `git
 push` must pass on the change set, or the push will be rejected after the review already said
 `pass`.
 

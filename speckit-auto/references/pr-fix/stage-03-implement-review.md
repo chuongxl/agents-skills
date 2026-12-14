@@ -11,7 +11,8 @@ the requested fix and changed paths rather than a tasks artifact, and apply the 
 pre-flight plus the submodule rules in [../shared/submodules.md](../shared/submodules.md) to those
 workspaces. Pass `coding_rules` to the implementer
 and to `speckit-code-review` when Stage 01 set it, along with the Project Context
-`project_context` when this run loaded one; a PR fix adds no dependency the PR or request does not
+`project_context` when this run loaded one. Always pass `caller_gates: ["git-hooks"]` to
+`speckit-code-review`, since R2c runs the hooks; a PR fix adds no dependency the PR or request does not
 call for.
 
 When Stage 02 identified a relevant spec, invoke `speckit-code-review` inline with that spec and

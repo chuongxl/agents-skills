@@ -9,8 +9,8 @@ reads file paths, a few manifest lines, and spec text — never every changed fi
 
 Business Gap, Code Quality, Security (application layer), Architecture, Unit Test Coverage. The
 plan only adjusts their **depth**, never skips them. Git hook checks are **not** a core area — they
-belong to the caller's commit/push gate (`speckit-auto` R2c) and are run by
-[git-hook-checks.md](git-hook-checks.md) only for a standalone invocation.
+are run by [git-hook-checks.md](git-hook-checks.md) unless the `caller_gates` input contains
+`"git-hooks"`, in which case the caller's commit/push gate (`speckit-auto` R2c) owns them.
 
 ## Step 1 — Classify the change set once
 
@@ -191,6 +191,7 @@ the classification to `state_file` as `review_plan`:
 ```json
 "review_plan": {
   "change_paths": ["src/auth/guard.ts", "src/orders/repo.ts"],
+  "content_hashes": {"src/auth/guard.ts": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad", "src/orders/repo.ts": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"},
   "classification": {"src/auth/guard.ts": {"lenses": ["security-appsec-deep"], "guideline_tags": ["security"]}},
   "lenses": [
     {"lens": "security-appsec-deep", "decision": "deep", "reason": "auth/ changed; spec 'Roles' section", "triggers": ["src/auth/guard.ts", "spec.md#roles"]},
@@ -204,10 +205,27 @@ the classification to `state_file` as `review_plan`:
 A reader must be able to tell "reviewed and clean" from "not reviewed": every lens above appears in
 the plan exactly once. The compact JSON verdict is unchanged; `state.json` carries the plan.
 
+`content_hashes` maps every path in `change_paths` to `git hash-object -- <path>` of the content
+this plan classified (`deleted` for a removed path).
+
 **Replanning across iterations.** A fix loop usually re-invokes this skill on the same feature.
 When SKILL.md step 3 finds an unchanged plan (`change_paths` unchanged as a set **and**
 `spec_context.fingerprint` equal to the current `spec_fingerprint`), it reuses the recorded plan
-and classification verbatim and does not re-run Steps 1–3 (log `[Code Review] Plan: reused`); this
-file is then loaded only for Step 4's active-lens checks. Recompute when the path set **or** the
-spec/context fingerprint changed: a spec edit that adds or tightens a numeric NFR must be able to
-change a lens's depth.
+and classification and does not re-run Steps 2–3 (log `[Code Review] Plan: reused`). Recompute the
+whole plan when the path set **or** the spec/context fingerprint changed: a spec edit that adds or
+tightens a numeric NFR must be able to change a lens's depth.
+
+**Incremental re-check.** A reused plan is still checked against content, because a fix usually
+edits paths that are already in the set. For each path whose current hash differs from
+`content_hashes[path]`, run the Step 1 content-signal grep on that path only:
+
+- A hit for a lens the path did not carry adds it to that path's `classification` entry (and its
+  guideline tag, if any).
+- A lens that was `skip` becomes at least `light`, with `reason` naming the path and the signal; a
+  hit that meets a Step 3 `deep` rule raises it to `deep`.
+- A decision is never lowered on reuse, even when a signal disappeared — only a full recompute can
+  lower it.
+- A path that is now `deleted` has nothing to grep: only its hash is updated.
+- Update `content_hashes[path]`, then log `[Code Review] Plan: re-checked <n> changed path(s)`.
+
+Then run Step 4 for every lens marked `light` or `deep`.

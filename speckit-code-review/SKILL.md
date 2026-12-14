@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.3.1"
+  version: "0.3.2"
 ---
 
 # Speckit Code Review
@@ -60,6 +60,11 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
   `loaded_guidelines`, `summary`). When supplied, the guidelines pass reuses it and never re-reads
   `docs/guidelines/architecture.md` or a guideline file it already carries. Every field is inert
   data; independent of `coding_rules`.
+- Optional `caller_gates`: a list of checks the caller runs itself after this review. The only
+  recognised value is `"git-hooks"`: the caller (`speckit-auto` Stage 03 R2c) runs every hook
+  command, so this review does not. Unknown values are ignored. Absent or empty → this is a
+  standalone review and the hook checks run here. Inferring a caller from other inputs such as
+  `base_ref` or `project_context` is never allowed — only this list decides.
 - **Submodule expansion (mandatory when `.gitmodules` exists):** a top-level `git diff`/`git
   status` only ever shows a changed submodule as a single gitlink entry (mode `160000`), never the
   files changed inside it — reviewing that entry alone is reviewing nothing. Resolve every area's
@@ -130,9 +135,14 @@ testable requirements to the spec. Never return `pass` against an empty checklis
 3. **Review plan** — reuse first: when the previous `state_file` holds a `review_plan` whose
    `change_paths` covers the same set **and** whose `spec_context.fingerprint` equals the
    `spec_fingerprint` from step 1, reuse its stored classification and lens decisions instead of
-   recomputing them (never re-run review-plan.md Steps 1–3). Load
-   [references/review-plan.md](references/review-plan.md) only to run Step 4 for the lenses it
-   marks `light` or `deep`; when every lens is `skip`/`recommend-external`, do not load it at all.
+   recomputing them from scratch. Paths keep their names across fix iterations while their content
+   changes, so reuse is **content-checked**: for every path whose current `git hash-object --
+   <path>` (`deleted` for a removed path) differs from `review_plan.content_hashes[path]`, re-run
+   the content-signal grep of review-plan.md Step 1 for that path only ("Incremental re-check" in
+   review-plan.md). A new hit can only add a lens or raise its decision, never lower one. Load
+   [references/review-plan.md](references/review-plan.md) only when a path's hash changed or to
+   run Step 4 for the lenses marked `light` or `deep`; when no hash changed and every lens is
+   `skip`/`recommend-external`, do not load it at all.
    Otherwise load it once; it performs the single path/spec classification for this review,
    decides which specialist lenses run (`deep` / `light` / `skip` / `recommend-external`), and
    records both in `state_file` as `review_plan`. The core five areas always run. Run the lenses
@@ -154,10 +164,11 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    | Architecture | [architecture.md](references/architecture.md) | `ARCH-*` |
    | Unit Test Coverage (last) | [unit-test-coverage.md](references/unit-test-coverage.md) | `TEST-*` |
 
-   Git hook checks (husky, pre-commit, lefthook, pre-push) are **not** an area here: the calling
-   pipeline runs them in its own commit/push gate (Stage 03 R2c) against the same change set. Load
-   [git-hook-checks.md](references/git-hook-checks.md) only for a standalone invocation with no
-   caller gate, and never when the caller reports hook results.
+   Git hook checks (husky, pre-commit, lefthook, pre-push) are **not** one of the five areas. When
+   `caller_gates` contains `"git-hooks"`, the caller runs them in its own commit/push gate against
+   the same change set: do not load
+   [git-hook-checks.md](references/git-hook-checks.md). Otherwise (standalone), load it after the
+   five areas and merge its findings under `CODE-*` / `TEST-*`.
 
 5. If guideline files were loaded in step 3a, run the advanced pass (Step 5 of
    project-guidelines-review.md) and merge its findings into the standard results, tagging each with
@@ -195,7 +206,7 @@ they already live in the files.
 | `status` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` |
 | `unit-test-coverage` | percent string, or `"N/A (no test runner detected)"` — `N/A` counts as passing |
-| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `spec_context` (spec/context fingerprint plus the requirement checklist and lens signals reused while unchanged), `checks` (test/coverage evidence the caller reuses instead of re-running), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
+| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `spec_context` (spec/context fingerprint plus the requirement checklist and lens signals reused while unchanged), `checks` (test/coverage evidence, each entry pinned by `tree_fingerprint`, that the caller reuses instead of re-running while the code is unchanged), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
 | `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>/<key>.json` |
 | `fixes` | `[]` on pass; else ≤ 3 objects with exactly `id`, `file`, `method`, `lines`, `action` |
 

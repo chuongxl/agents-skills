@@ -37,7 +37,7 @@ PR push until Stage 06. Report the actual review type and do not claim a push he
    again for that re-entry.
 4. Return to this gate and repeat until approved.
 
-Request changes is an answered gate, not a `run_failed` (operating rule 10 / turn-end whitelist
+Request changes is an answered gate, not a `run_failed` (operating-rules.md turn-end whitelist
 item 4). Feedback-detail questions emit `question_waiting` for `04-finish` immediately before the
 ask and `stage_started` for `04-finish` after the response. Start the earliest restarted stage
 with its `stage_started` event. Do not finish abandoned Stage 04 work or mark the run terminal
@@ -71,8 +71,9 @@ Emit no human waiting/answered events for this skipped review or commit-message 
 ## Handoff (both modes)
 
 After the implementation commit succeeded (or was skipped because nothing needed committing — see
-[../shared/commit.md](../shared/commit.md)'s conditional-commit rule), emit
-`{type: "stage_finished", stage: "04-finish"}`, then load
+[../shared/commit.md](../shared/commit.md)'s conditional-commit rule), set
+`implementation_committed: true` in run state (a later Stage 02 re-entry reads it to defer its
+push), emit `{type: "stage_finished", stage: "04-finish"}`, then load
 [stage-05-verification.md](stage-05-verification.md) and enter Stage 05 in the same turn. Stage 05
 (conditional verification) runs next and hands off to Stage 06, which owns cleanup, spec
 completion, the final push, the pull request, and the terminal `run_completed`. Stage 04 never
@@ -84,7 +85,7 @@ The implementation push is deliberately deferred to Stage 06: the code has passe
 
 ## Failure Handling
 
-A commit that was actually needed failing, or an unresolved rebase, stops the run per
+A commit that was actually needed failing stops the run per
 [../shared/commit.md](../shared/commit.md) — including its `run_failed` emit, event-write rule and
 "never claim success" requirement. Stage 04 adds no terminal event of its own and must not emit a
 second one; Stage 04 never pushes, so a push failure belongs to Stage 06.

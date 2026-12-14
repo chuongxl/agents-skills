@@ -105,7 +105,7 @@ Report; report a `Skip PR` decision as "no PR opened".
 ### Submodules
 
 After the parent repo, repeat the Procedure for each submodule with commits ahead of its base
-branch (the same set pushed in step 3, order per [../shared/submodules.md](../shared/submodules.md)
+branch (the same set pushed in step 2 item 4, order per [../shared/submodules.md](../shared/submodules.md)
 §3), using that submodule's own remote
 (`git -C <path> remote get-url origin`). A non-GitHub host, or `gh` missing/unauthenticated,
 reports `PR not created for <repo>: <reason>` and continues. Each repo is authorized by the same

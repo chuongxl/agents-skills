@@ -126,7 +126,12 @@ Read-only check on the produced artifacts — not an interview:
 5. **Reuse & dependencies** (feature runs with `coding_rules` set; never for `--pr-fix`) —
    `plan.md` has the section, every new dependency carries all four fields, and no task
    hand-writes a concern the section assigns to a library.
-6. **Readiness** — the spec's acceptance criteria are testable and unambiguous.
+6. **Readiness** — the spec's acceptance criteria are testable and unambiguous, and the spec
+   covers every requirement in the intake source (the requirement text, the `ticket.md` of an
+   `--issue` run, or the PR basis of a `--pr-fix`): each intake requirement maps to at least one
+   spec requirement or acceptance criterion, or the spec records it as explicitly out of scope.
+   Check 2 maps spec → tasks; this check maps intake → spec, so a requirement the spec dropped is
+   caught before YOLO self-approval.
 
 This gate is the single source of truth for artifact readiness: the YOLO Stage 03 Entry Gate below
 consumes its result instead of re-reading the artifacts.
@@ -193,7 +198,14 @@ skip per the conditional-commit rule (success path). A failed commit/push here i
 — stop with the exact error; never enter Stage 03 without this succeeding (or being a legitimate
 no-op).
 
-After the required spec/plan commit and push succeed, emit
+**Re-entry after an implementation commit — commit, do not push.** When run state has
+`implementation_committed: true` (Stage 04 already committed code, and Stage 05 "Investigate
+further", a YOLO mismatch or a Stage 04 Request changes routed back here), pushing the branch
+would also publish that unpushed, not-yet-verified implementation. Commit the regenerated
+artifacts only, skip Branch Sync + Push, and log `[Push] deferred to Stage 06 — branch carries an
+unpushed implementation commit`. Stage 06's single push carries them.
+
+After the required spec/plan commit (and its push, unless deferred above) succeed, emit
 `{type: "stage_finished", stage: "02-spec-design"}`.
 Then discard Stage 02 interview context, drop the loaded guideline files that Stage 03 will not
 need, and load [stage-03-implement-review.md](stage-03-implement-review.md) **immediately, in the

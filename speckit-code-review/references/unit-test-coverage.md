@@ -80,12 +80,26 @@ Record one entry per workspace root in `state_file.checks`, so the calling pipel
 the run:
 
 ```json
-{"name": "test", "workspace": "apps/api", "command": "npx jest --coverage", "result": "pass", "coverage": 84.2}
+{"name": "test", "workspace": "apps/api", "command": "npx jest --coverage", "result": "pass", "coverage": 84.2, "tree_fingerprint": "9f2c41d0a7b3e8c5f6a1d2e3b4c5d6e7f8091a2b"}
 ```
 
 `result` is `pass`, `fail`, or `skipped: <reason>`. A non-zero test command is a blocking `TEST-*`
 finding (severity `high`) even when a coverage report still parses — a red suite never counts as a
-pass. A `fail` is also the caller's failing-test evidence for the same HEAD; it must not be re-run
-to confirm. `coverage` is omitted for `N/A` roots.
+pass. `coverage` is omitted for `N/A` roots.
+
+`tree_fingerprint` pins the evidence to the exact code it ran on. HEAD alone is not enough: fix
+iterations change the worktree without committing. Compute it in the workspace root **immediately
+before** running the command:
+
+```bash
+{ git rev-parse HEAD; git diff HEAD --binary; git ls-files --others --exclude-standard |
+  while IFS= read -r f; do printf '%s:%s\n' "$f" "$(git hash-object -- "$f")"; done; } |
+  git hash-object --stdin
+```
+
+A caller may reuse an entry — a `pass` as test evidence, a `fail` as failing-test evidence that
+must not be re-run to confirm — only while the same command still yields the same
+`tree_fingerprint`. Rewrite `checks` in full on every pass: never carry an entry over from an
+earlier iteration, so a pass that stops before this area leaves no stale evidence behind.
 
 > Discard this file from context after the Unit Test Coverage review area is complete.

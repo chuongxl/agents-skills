@@ -130,7 +130,7 @@ Reviewers iterate on fixes via `speckit-auto` without re-invoking `speckit-code-
 
 3a. **Load Guidelines** — Optionally load the project-specific reference files (architecture.md, code-style.md, etc.) whose categories the plan already tagged, to incorporate team-defined standards. The diff is never re-classified; each reference file is discarded after use to avoid context bloat.
 
-4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially, with the planned specialist lenses folded into the area that owns their ID prefix. Each loads its reference file, performs analysis, records findings, and discards the reference. Git hook checks are not a sixth area: the calling pipeline runs them in its own commit/push gate, and they are executed here only for a standalone invocation.
+4. **Execute Five Reviews** — Run business gap, code quality, security, architecture, and unit test reviews sequentially, with the planned specialist lenses folded into the area that owns their ID prefix. Each loads its reference file, performs analysis, records findings, and discards the reference. Git hook checks are not a sixth area: when the caller passes `caller_gates: ["git-hooks"]` (as `speckit-auto` does), the caller runs them in its own commit/push gate; otherwise they run here after the five areas.
 
 5. **Advanced Project Guidelines Pass** — If project guidelines were loaded, run one additional pass per guideline file to catch cross-cutting concerns.
 
@@ -471,7 +471,7 @@ Written to `.speckit/review-<spec-id>/` with full findings per category:
 `.speckit/review-<spec-id>/state.json` contains:
 - Ordered issue inventory from all categories
 - `review_plan`: the change-set classification plus each specialist lens with its decision (`deep`/`light`/`skip`/`recommend-external`), reason and triggers
-- `checks`: one entry per workspace test run (`name`, `workspace`, `command`, `result`, `coverage`) so `speckit-auto` reuses the evidence instead of repeating the suite
+- `checks`: one entry per workspace test run (`name`, `workspace`, `command`, `result`, `coverage`, `tree_fingerprint`) so `speckit-auto` reuses the evidence only while the code it ran on is unchanged instead of repeating the suite
 - `sonar_scan`: `iteration`, `head`, `paths` and `result` of the last SonarQube scan, so a later iteration scans only what changed
 - `spec_context`: the spec/context fingerprint with the requirement checklist and lens signals, reused until any of those files changes
 - Current fix queue position (resumable)
@@ -514,7 +514,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.3.1
+**Version:** 0.3.2
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

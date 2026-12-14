@@ -6,8 +6,9 @@ it still surfaces at the push. Used by Stage 03 R2c and by the Hook Failure Loop
 [commit.md](commit.md).
 
 **Single owner.** The pipeline's hook gate is Stage 03 R2c — these commands run once per iteration
-there. `speckit-code-review`'s git-hook area is standalone-only (no caller gate) and must not run
-again for a pipeline review; R2c is also the only place that proves a hook failure pre-existing at
+there. Every pipeline call to `speckit-code-review` passes `caller_gates: ["git-hooks"]`, so its
+own git-hook area does not run again for a pipeline review (a reviewer older than that input runs
+them a second time, which is redundant but harmless); R2c is also the only place that proves a hook failure pre-existing at
 `BASE_SHA`.
 
 ## Detect (once per repo and submodule, cache the result as `hook_checks`)
