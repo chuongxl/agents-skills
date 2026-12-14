@@ -18,8 +18,10 @@ call for.
 When Stage 02 identified a relevant spec, invoke `speckit-code-review` inline with that spec and
 the merge-base `base_ref`, passing the initial dirty paths as `exclude_worktree_paths`. When there
 are initial dirty paths, confirm support with a targeted search of the installed
-`speckit-code-review/SKILL.md` that will actually run — `grep -c 'exclude_worktree_paths'` must find
-it under Inputs (added in v0.0.5), and the file is never loaded into context to look;
+`speckit-code-review/SKILL.md` that will actually run — it must define `exclude_worktree_paths`
+under Inputs (added in v0.0.5). Search only that section, never loading the file into context:
+`awk '/^## /{s=$0} index($0,"exclude_worktree_paths") && s=="## Inputs"{print NR; exit}' <file>`
+must print a line number;
 do not substitute the repo copy or infer support from `speckit-auto`'s version. If absent, stop with
 the diagnostic "update `speckit-code-review` to v0.0.5 or later to review a dirty PR-fix worktree",
 rather than treating an unscoped review as passing. Also check that the fix request is addressed.

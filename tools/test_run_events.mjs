@@ -577,7 +577,8 @@ test('implementation is never pushed before Stage 06', () => {
   const stage4 = readSkill('references/pipeline/stage-04-finish.md');
   assert.doesNotMatch(stage4, /commit \+ push\s+the regenerated Stage 02 artifacts/);
   assert.doesNotMatch(stage4, /implementation_committed/);
-  assert.doesNotMatch(stage2, /implementation_committed/);
+  assert.doesNotMatch(stage2, /implementation_committed/);  const commit = readSkill('references/shared/commit.md');
+  assert.match(commit, /verify-<app>\/` *\n? *files that a Stage 05 pass of this run wrote are accounted for/);
 });
 
 test('tree fingerprint includes uncommitted submodule edits', () => {

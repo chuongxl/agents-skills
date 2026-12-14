@@ -68,7 +68,11 @@ repo:
 3. Stage **by explicit path** (`git add -- <path> ...`) taken from the listing: the artifact folder
    plus the files the plan and tasks name. For a PR fix, use the PR request and identified fix
    scope when there is no spec or plan. A changed path not accounted for is surfaced, not staged
-   (default mode: ask; `--yolo`: stop with the paths quoted).
+   (default mode: ask; `--yolo`: stop with the paths quoted). Exception: `.agents/skills/verify-<app>/`
+   files that a Stage 05 pass of this run wrote are accounted for — at any commit before Stage 06
+   (a Stage 04 re-entry after Investigate further or a YOLO mismatch) leave them unstaged and do
+   not surface them; Stage 06's final commit stages them. When they are the only changes, there
+   is nothing to commit: skip the commit as the conditional-commit success path.
 4. When `gitleaks` is installed, run `gitleaks protect --staged --redact --no-banner`; a finding
    stops the commit with the file and line only, never the value. A missing `gitleaks` never
    blocks: `--yolo` notes "secret scan: skipped" in the report and PR body.
