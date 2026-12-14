@@ -32,6 +32,17 @@ explicit `"verification_yolo": true` lets `--yolo` run Stage 05 (with the scrubb
 
 ## 2. Update the project verification skill for this feature
 
+**Inputs and reuse.** Before invoking the update, compute
+`verification_ctx = {slug, spec_fingerprint, files_fingerprint}`: `slug` is the feature slug; both
+fingerprints are `<path>:<git hash-object <path>>` lines, sorted by path and piped through
+`git hash-object --stdin` — one over `spec.md` + `plan.md`, one over every path changed between
+the Stage 03 merge-base and HEAD (`git diff --name-only <BASE_SHA>..HEAD`). When run state already
+holds a `verification_update.ctx` equal to
+`verification_ctx` and the mapped `features/<feature-slug>.md` still exists, skip the update call
+and go to step 3 (log `[Verification] feature map reused — inputs unchanged`). Otherwise run the
+update and, on success, record `verification_update = {ctx, result: "ok"}`. A re-entry that changed
+code produces a different `files_fingerprint`, so the map is updated as before.
+
 Invoke the `skill` tool with name `create-verification-skill`, in **update mode**: name the one
 feature this run just implemented (from the spec title / Jira summary) and pass the spec, plan,
 and the list of files changed in the implementation commit as context. It adds a new
@@ -113,8 +124,8 @@ the earliest affected step (requirement/architecture/task/code-level), re-run ev
 Stage 02 step and its self-review gate if regenerated, re-enter the full Stage 03 flow if code
 changed (implementation plus the applicable review loop until it passes),
 re-enter Stage 04 (human approval gate in default mode; auto-commit in YOLO), then re-enter this
-stage (Stage 05) from the top — including a fresh `create-verification-skill` update-mode call,
-since the feature's behavior may have changed.
+stage (Stage 05) from the top, where §2 re-runs the `create-verification-skill` update only when
+its inputs changed (any code change does; a no-op re-entry reuses the existing feature map).
 
 ### If Approved (or YOLO clean)
 

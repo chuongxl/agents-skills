@@ -59,10 +59,9 @@ verify them first:
 
 1. Collect every distinct `workspace` path from the tasks artifact.
 2. For each one missing or empty inside the worktree:
-   - **Listed in `.gitmodules`** → initialize it now:
-     `git -C <worktree> submodule update --init <path>`, then branch inside it off a synced base
-     per the Stage 01 submodule rules. Init failure → retry once; still failing → stop and report
-     the exact git error.
+   - **Listed in `.gitmodules`** → initialize it now per
+     [../shared/submodules.md](../shared/submodules.md) §1, then branch inside it off a synced base
+     (§2). Init failure → retry once; still failing → stop and report the exact git error.
    - **NOT in `.gitmodules`** → stop with an actionable error naming the missing directories and
      stating they must be present in the repo (added as submodules or committed) before Stage 03
      can run — never guess remotes, never switch to the main checkout.
@@ -72,10 +71,10 @@ verify them first:
    so build/test tooling is detectable; failure → log a warning and continue, never a stop.
 4. Only then enter PHASE 1.
 
-## Submodules (condensed)
+## Submodules
 
-Modified submodules: branch inside each one off a synced base (Stage 01 rules), commit submodule
-changes first, then the parent pointer update.
+Modified submodules follow [../shared/submodules.md](../shared/submodules.md) §2: branch inside
+each one off a synced base, commit there first, then the parent pointer update.
 
 ## NO-STOP ZONE (canonical statement)
 

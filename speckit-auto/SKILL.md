@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.15.1"
+  version: "0.16.0"
 ---
 
 # Speckit Auto
@@ -114,6 +114,7 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/pr-fix/stage-0{1,2,3,6}-*.md` | only for `--pr-fix`, when the current stage directs |
 | `references/shared/commit.md` | first commit gate reached (Stage 02 → 03) |
 | `references/shared/git-hooks.md` | Stage 03 R2c, or a commit/push fails with git hook output |
+| `references/shared/submodules.md` | a repo has `.gitmodules`, or a workspace is a submodule |
 | `references/shared/host-adaptation.md` | a step needs an ask-tool name, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` present (setup runs; no stage file loads) |
 | `references/providers/<provider>-install.md` | provider validation fails — never on a healthy run |

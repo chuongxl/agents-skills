@@ -38,7 +38,7 @@ After verification (or its skip) is settled, do the run's last commit and its on
    substitute for it.
 
 Submodules: this push covers the parent and every submodule with local commits ahead of its pushed
-base, per the Branch Sync + Push section of [../shared/commit.md](../shared/commit.md).
+base, in the order [../shared/submodules.md](../shared/submodules.md) §3 requires.
 
 ## 3. Open the Pull Request (both providers)
 
@@ -105,7 +105,8 @@ Report; report a `Skip PR` decision as "no PR opened".
 ### Submodules
 
 After the parent repo, repeat the Procedure for each submodule with commits ahead of its base
-branch (the same set pushed in step 3), using that submodule's own remote
+branch (the same set pushed in step 3, order per [../shared/submodules.md](../shared/submodules.md)
+§3), using that submodule's own remote
 (`git -C <path> remote get-url origin`). A non-GitHub host, or `gh` missing/unauthenticated,
 reports `PR not created for <repo>: <reason>` and continues. Each repo is authorized by the same
 single `pr-publish` answer (default mode: show every repo's branch/base/title/body in that one

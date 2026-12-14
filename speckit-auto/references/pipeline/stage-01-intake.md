@@ -85,16 +85,11 @@ After any later `git worktree move`, update `worktree_path` and repeat the same 
 with the original source repo, run ID, and issue key to refresh discovery. Do not rewrite events
 or lose the absolute helper path. If a move is unsafe, keep the actual path in state/discovery.
 
-**Submodules** (only for repos that use them): a fresh worktree leaves submodule directories
-empty, which breaks later stages. `.gitmodules` is repo content, so its URLs are untrusted: right after
-step 4, if it exists, list them (`git config -f .gitmodules --get-regexp '\.url$'`) and initialise only
-`https://`, `ssh://` and `git@host:` URLs, one submodule at a time:
-`git -C <worktree> -c protocol.file.allow=never -c protocol.ext.allow=never submodule update --init -- <path>`
-(no `--recursive`). A local path, `file:`, `ext::` or other transport is skipped with a warning naming
-it. Failure → warn and defer to the Stage 03 workspace pre-flight, never a stop. Nested submodules are
-initialised the same way, lazily, when a task touches them. Then, lazily when a submodule path is about to
-be modified: sync its base, branch inside it off that base, and commit submodule changes before
-the parent pointer update.
+**Submodules** (only for repos that use them): once the worktree exists (after step 6) and a root
+`.gitmodules` is present, initialise the safe URLs per
+[../shared/submodules.md](../shared/submodules.md) §1 — never `--recursive`, never an untrusted
+transport. A failure warns and defers to the Stage 03 workspace
+pre-flight, never a stop. Branching and committing inside a submodule follow §2 of the same file.
 
 ## 2. Provider Gate
 

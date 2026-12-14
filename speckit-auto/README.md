@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.15.1-blue)
+![Version](https://img.shields.io/badge/version-0.16.0-blue)
 
-**Version**: 0.15.1
+**Version**: 0.16.0
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
@@ -239,6 +239,7 @@ are never re-read. Stage-local context is dropped on leaving a stage.
 | `references/pipeline/stage-0N-*.md` | Entering that stage |
 | `references/shared/run-events.md` | First event initialization, after the worktree gate |
 | `references/shared/commit.md` | First commit gate |
+| `references/shared/submodules.md` | A repo has `.gitmodules` or a workspace is a submodule |
 | `references/shared/host-adaptation.md` | A step needs an ask tool, skill dir or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs |
 | `references/providers/<provider>-install.md` | Provider validation failed |

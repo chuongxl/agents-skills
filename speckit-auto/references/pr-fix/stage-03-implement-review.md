@@ -8,7 +8,8 @@ plus this run's staged and unstaged changes; exclude and preserve unrelated init
 When no matching spec or tasks exist, give the implementer the PR/request basis, intended changes
 and relevant project context instead of a nonexistent plan path. Identify touched workspaces from
 the requested fix and changed paths rather than a tasks artifact, and apply the shared workspace
-pre-flight and safe submodule rules to those workspaces. Pass `coding_rules` to the implementer
+pre-flight plus the submodule rules in [../shared/submodules.md](../shared/submodules.md) to those
+workspaces. Pass `coding_rules` to the implementer
 and to `speckit-code-review` when Stage 01 set it, along with the Project Context
 `project_context` when this run loaded one; a PR fix adds no dependency the PR or request does not
 call for.

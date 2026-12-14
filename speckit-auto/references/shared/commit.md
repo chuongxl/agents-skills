@@ -72,11 +72,10 @@ repo:
 
 ## With Submodules
 
-If modified submodules exist: commit inside each dirty submodule first (run the Staging Safety Check
-there, `git add -- <paths>` → `git commit -m "<message>"`), then commit the parent pointer update
-and any parent changes. Re-check the parent status **after** the submodule commits — a submodule
-commit dirties the parent pointer, so the parent may need a commit even when it looked clean moments
-earlier.
+If modified submodules exist, follow [submodules.md](submodules.md) §2: run the Staging Safety Check
+and the commit inside each dirty submodule first (`git add -- <paths>` → `git commit -m
+"<message>"`), then commit the parent pointer update and any parent changes. Re-check the parent
+status afterwards, because a submodule commit dirties the parent pointer.
 
 ## Without Submodules
 
