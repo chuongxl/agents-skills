@@ -2,6 +2,10 @@
 
 Run the project's test suite against the changed code and verify new code is covered at ≥ 80%.
 
+This area is the **single owner** of test/coverage execution for a pipeline review: the suite runs
+once per workspace root here, and the caller's project-checks gate reuses the result instead of
+running it again (SKILL.md Output Contract, `state_file.checks`).
+
 ## Step 1 — Detect Test Runner(s)
 
 Detect once per distinct workspace root touched by the review scope: the repo root, plus each
@@ -20,11 +24,12 @@ First match wins, per workspace root:
 | Gradle | `build.gradle` | `./gradlew test jacocoTestReport` |
 | .NET | `*.csproj` | `dotnet test --collect:"XPlat Code Coverage"` |
 
-Run each workspace root's command from inside that root (`cd <path> && <command>` for submodules).
-A workspace root with no runner detected contributes `"N/A"` for its own files only — it never
-blanks out coverage for files in a sibling workspace that does have a runner. If **every** touched
-workspace root has no runner, set `unit-test-coverage` to `"N/A (no test runner detected)"`, emit
-no `TEST-*` fixes, and skip the remaining steps (`N/A` counts as passing).
+Run each workspace root's command once (`cd <path> && <command>` for submodules) and use its result
+for both evidence and coverage. A workspace root with no runner detected contributes `"N/A"` for
+its own files only — it never blanks out coverage for files in a sibling workspace that does have a
+runner. If **every** touched workspace root has no runner, set `unit-test-coverage` to
+`"N/A (no test runner detected)"`, emit no `TEST-*` fixes, and skip the remaining steps (`N/A`
+counts as passing).
 
 ## Step 2 — Scope to Changed Files
 
@@ -68,5 +73,34 @@ untested scenario (e.g. `"No test covers the case where password validation fail
 ## Detail File — `unit-tests.json`
 
 Per-method coverage gap analysis plus the raw coverage summary.
+
+## Caller Evidence — `state_file.checks`
+
+Record one entry per workspace root in `state_file.checks`, so the calling pipeline does not repeat
+the run:
+
+```json
+{"name": "test", "workspace": "apps/api", "command": "npx jest --coverage", "result": "pass", "coverage": 84.2, "tree_fingerprint": "9f2c41d0a7b3e8c5f6a1d2e3b4c5d6e7f8091a2b"}
+```
+
+`result` is `pass`, `fail`, or `skipped: <reason>`. A non-zero test command is a blocking `TEST-*`
+finding (severity `high`) even when a coverage report still parses — a red suite never counts as a
+pass. `coverage` is omitted for `N/A` roots.
+
+`tree_fingerprint` pins the evidence to the exact code it ran on. HEAD alone is not enough: fix
+iterations change the worktree without committing. Compute it in the workspace root **immediately
+before** running the command (`--submodule=diff` includes uncommitted edits inside submodules,
+which a plain diff reduces to a fixed `-dirty` marker):
+
+```bash
+{ git rev-parse HEAD; git diff HEAD --binary --submodule=diff; git ls-files --others --exclude-standard |
+  while IFS= read -r f; do printf '%s:%s\n' "$f" "$(git hash-object -- "$f")"; done; } |
+  git hash-object --stdin
+```
+
+A caller may reuse an entry — a `pass` as test evidence, a `fail` as failing-test evidence that
+must not be re-run to confirm — only while the same command still yields the same
+`tree_fingerprint`. Rewrite `checks` in full on every pass: never carry an entry over from an
+earlier iteration, so a pass that stops before this area leaves no stale evidence behind.
 
 > Discard this file from context after the Unit Test Coverage review area is complete.

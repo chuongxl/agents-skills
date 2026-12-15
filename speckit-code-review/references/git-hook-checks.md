@@ -1,7 +1,13 @@
 # Git Hook Checks Review — `CODE-*` / `TEST-*`
 
-Loaded on every run. Whatever the project runs before `git commit` or `git push` must pass on the
-change set, or the caller's push will be rejected after the review already said `pass`.
+**Skipped when the caller owns hooks.** When the `caller_gates` input contains `"git-hooks"`,
+the caller (`speckit-auto` Stage 03 R2c) runs every hook command against the same change set, with
+the same pre-existing proof: do not load this file and do not run the commands. The decision rests
+on that input alone, never on which other inputs were passed.
+
+Load it whenever `caller_gates` is absent or lacks `"git-hooks"`. Whatever the project runs before `git commit` or `git
+push` must pass on the change set, or the push will be rejected after the review already said
+`pass`.
 
 ## Steps
 

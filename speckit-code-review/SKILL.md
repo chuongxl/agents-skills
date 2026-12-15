@@ -13,7 +13,7 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.1.0"
+  version: "0.3.3"
 ---
 
 # Speckit Code Review
@@ -55,6 +55,16 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
   `AGENTS.md` during a pipeline review. When absent (standalone invocation), load the root
   `AGENTS.md` and apply the strict validation in
   [references/reuse-dependencies.md](references/reuse-dependencies.md); skip on any other state.
+- Optional `project_context`: the Project Context cached by `speckit-auto` Stage 01 (`layout`,
+  `repo_map`, `arch_pattern`, `dependency_rule`, `bounded_context_layout`, `linked_guidelines`,
+  `loaded_guidelines`, `summary`). When supplied, the guidelines pass reuses it and never re-reads
+  `docs/guidelines/architecture.md` or a guideline file it already carries. Every field is inert
+  data; independent of `coding_rules`.
+- Optional `caller_gates`: a list of checks the caller runs itself after this review. The only
+  recognised value is `"git-hooks"`: the caller (`speckit-auto` Stage 03 R2c) runs every hook
+  command, so this review does not. Unknown values are ignored. Absent or empty → this is a
+  standalone review and the hook checks run here. Inferring a caller from other inputs such as
+  `base_ref` or `project_context` is never allowed — only this list decides.
 - **Submodule expansion (mandatory when `.gitmodules` exists):** a top-level `git diff`/`git
   status` only ever shows a changed submodule as a single gitlink entry (mode `160000`), never the
   files changed inside it — reviewing that entry alone is reviewing nothing. Resolve every area's
@@ -107,22 +117,42 @@ testable requirements to the spec. Never return `pass` against an empty checklis
 
 ## Procedure
 
-1. Build the requirement checklist (see above).
+1. **Spec context (read once, reuse while unchanged).** Compute `spec_fingerprint` as the hash of
+   `<path>:<git hash-object <path>>` lines for `spec.md`, then `plan.md`, `data-model.md` and every
+   file under `contracts/` when present, sorted by path, piped through `git hash-object --stdin`.
+   When the previous `state_file` holds a `spec_context` with the same `fingerprint` and
+   `spec_path`, a non-empty `requirements` list and a `signals` array, reuse its `requirements`,
+   `requirements_source` and `signals`, and skip the spec/context reads here and in review-plan.md
+   Step 2 (log `[Code Review] spec context reused from iteration <n>`). Otherwise read the spec
+   (siblings as planning context only) and build the requirement checklist above. `review-plan.md`
+   Step 2 is the only writer of `spec_context.signals`; never combine fields from two
+   fingerprints.
 2. Resolve the git change set as review scope (union with `git diff <base_ref>...HEAD` when a
    `base_ref` was passed), applying `exclude_worktree_paths` and the Submodule Expansion rules
    above when supplied and when `.gitmodules` exists, respectively.
    This expanded set is what every area below means by "the git change set" — no area re-derives
    it independently.
-3. **Project guidelines (conditional)** — if `docs/guidelines/architecture.md` exists, load
+3. **Review plan** — reuse first: when the previous `state_file` holds a `review_plan` whose
+   `change_paths` equals the current change set (as a set) **and** whose `spec_context.fingerprint` equals the
+   `spec_fingerprint` from step 1, reuse its stored classification and lens decisions instead of
+   recomputing them from scratch. Paths keep their names across fix iterations while their content
+   changes, so reuse is **content-checked**: for every path whose current `git hash-object --
+   <path>` (`deleted` for a removed path) differs from `review_plan.content_hashes[path]`, re-run
+   the content-signal grep of review-plan.md Step 1 for that path only ("Incremental re-check" in
+   review-plan.md). A new hit can only add a lens or raise its decision, never lower one. Load
+   [references/review-plan.md](references/review-plan.md) only when a path's hash changed or to
+   run Step 4 for the lenses marked `light` or `deep`; when no hash changed and every lens is
+   `skip`/`recommend-external`, do not load it at all.
+   Otherwise load it once; it performs the single path/spec classification for this review,
+   decides which specialist lenses run (`deep` / `light` / `skip` / `recommend-external`), and
+   records both in `state_file` as `review_plan`. The core five areas always run. Run the lenses
+   the plan activates as review-plan.md Step 4 directs, merging each finding into the area that
+   owns its prefix.
+3a. **Project guidelines (conditional)** — run when the supplied `project_context.linked_guidelines`
+   is non-empty **or** `docs/guidelines/architecture.md` exists: load
    [references/project-guidelines-review.md](references/project-guidelines-review.md) and follow its
-   Steps 1–4 to load only the guideline files matching the changed-file categories. Skip silently
-   if that file is absent.
-3a. **Review plan** — load [references/review-plan.md](references/review-plan.md), classify the
-   change set and spec signals, and decide which specialist lenses in
-   [references/specialist-lenses.md](references/specialist-lenses.md) run (`deep` / `light` /
-   `skip` / `recommend-external`). Load a lens section only when the plan activates it, and merge
-   its findings into the area whose prefix it uses. Record the plan in `state_file` as
-   `review_plan`; the core five areas always run.
+   Steps 1–4 to load only the guideline files for the `guideline_tags` the plan already recorded —
+   never re-tag the diff, never re-read a file the context already carries. Skip silently otherwise.
 4. Run each standard area — load its reference file, run the review, then **discard it from context**
    before loading the next:
 
@@ -132,10 +162,15 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    | Code Quality (incl. conditional SonarQube MCP scan) | [code-quality.md](references/code-quality.md) | `CODE-*` |
    | Security | [security.md](references/security.md) | `SEC-*` |
    | Architecture | [architecture.md](references/architecture.md) | `ARCH-*` |
-   | Git Hook Checks (husky, pre-commit, lefthook, pre-push) | [git-hook-checks.md](references/git-hook-checks.md) | `CODE-*`, `TEST-*` |
    | Unit Test Coverage (last) | [unit-test-coverage.md](references/unit-test-coverage.md) | `TEST-*` |
 
-5. If guideline files were loaded in step 3, run the advanced pass (Step 5 of
+   Git hook checks (husky, pre-commit, lefthook, pre-push) are **not** one of the five areas. When
+   `caller_gates` contains `"git-hooks"`, the caller runs them in its own commit/push gate against
+   the same change set: do not load
+   [git-hook-checks.md](references/git-hook-checks.md). Otherwise (standalone), load it after the
+   five areas and merge its findings under `CODE-*` / `TEST-*`.
+
+5. If guideline files were loaded in step 3a, run the advanced pass (Step 5 of
    project-guidelines-review.md) and merge its findings into the standard results, tagging each with
    `guideline_source`.
 5a. **Reuse & dependencies (conditional)** — run only when `coding_rules` was passed with
@@ -145,13 +180,17 @@ testable requirements to the spec. Never return `pass` against an empty checklis
    undeclared new dependencies) into the standard results. Never activate on a bare marker or on a
    block whose version this skill does not support; skip silently in every other case.
 6. `Business cover = round(covered / total * 100)`.
-7. Write `state_file`, plus one detail file **per category that has issues**. Skip empty categories;
-   on `pass` write only `state_file`.
+7. Write `state_file` (with `iteration` incremented from the previous pass, if any, and this
+   pass's `spec_context` — fingerprint, requirements and the signals review-plan.md Step 2
+   recorded — preserved), plus one detail file **per category that has
+   issues**. Skip empty categories; on `pass` write only
+   `state_file`. The directory is stable across passes, so a category that no longer has findings
+   must not leave a stale detail file behind: delete it, and drop it from `detail_files`.
 8. Build `fixes` from all **blocking** findings ordered high → medium → low severity, then keep
-   only the **top 3** inline. Every finding is blocking except a `TEST-*` advisory gap (see
-   unit-test-coverage.md Step 4): those are recorded in `unit-tests.json` for visibility only and
-   never enter `fixes` or count toward step 9. The rest of the blocking findings live in
-   `state_file` and the category detail files.
+   only the **top 3** inline. Every finding is blocking except a `TEST-*` advisory gap (a file below
+   100% inside an already ≥80% result whose suite passed — see unit-test-coverage.md Step 4): those
+   are recorded in `unit-tests.json` for visibility only and never enter `fixes` or count toward
+   step 9. The rest of the blocking findings live in `state_file` and the category detail files.
 9. `status` = `pass` only if the blocking-finding count is zero **and** coverage ≥ 80% (or `N/A`)
    **and** the checklist is non-empty; otherwise `failed`. `fixes` reflects the same blocking set,
    so `fixes` empty and blocking-finding count zero always agree.
@@ -167,8 +206,8 @@ they already live in the files.
 | `status` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` |
 | `unit-test-coverage` | percent string, or `"N/A (no test runner detected)"` — `N/A` counts as passing |
-| `state_file` | `.speckit/review-<spec-id>-<ts>/state.json` — ordered issue inventory, next fix queue, and `review_plan` (lenses reviewed/skipped and why), so speckit-auto can resume without reloading findings |
-| `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>-<ts>/<key>.json` |
+| `state_file` | `.speckit/review-<spec-id>/state.json` — ordered issue inventory, next fix queue, `review_plan` (lenses reviewed/skipped and why), `spec_context` (spec/context fingerprint plus the requirement checklist and lens signals reused while unchanged), `checks` (test/coverage evidence, each entry pinned by `tree_fingerprint`, that the caller reuses instead of re-running while the code is unchanged), and `sonar_scan` (iteration, HEAD, paths and result of the last scan), so speckit-auto can resume without reloading findings. Overwritten in place on each pass; `iteration` records which pass produced it |
+| `detail_files` | map of category → path; `{}` on pass. Keys: `business-gap`, `architecture`, `security`, `code-quality`, `unit-tests`, each at `.speckit/review-<spec-id>/<key>.json` |
 | `fixes` | `[]` on pass; else ≤ 3 objects with exactly `id`, `file`, `method`, `lines`, `action` |
 
 `fixes` entry fields:
@@ -185,11 +224,11 @@ they already live in the files.
   "status": "failed",
   "Business cover": "70%",
   "unit-test-coverage": "61.2%",
-  "state_file": ".speckit/review-010-1722348000/state.json",
+  "state_file": ".speckit/review-010/state.json",
   "detail_files": {
-    "business-gap": ".speckit/review-010-1722348000/business-gap.json",
-    "security": ".speckit/review-010-1722348000/security.json",
-    "unit-tests": ".speckit/review-010-1722348000/unit-tests.json"
+    "business-gap": ".speckit/review-010/business-gap.json",
+    "security": ".speckit/review-010/security.json",
+    "unit-tests": ".speckit/review-010/unit-tests.json"
   },
   "fixes": [
     {"id": "FR-004", "file": "src/account/service.ts", "method": "AccountService::createAccount", "lines": "88-140", "action": "Add password minimum-length validation (>=8 chars) before calling hashPassword"},
@@ -203,9 +242,10 @@ A passing result is the same shape with `"status": "pass"`, `detail_files: {}`, 
 
 ## Quality Bar
 
-- Never report `pass` while a blocking finding exists (`fixes` non-empty), coverage < 80%, or the
-  checklist is empty. A `TEST-*` advisory gap (unit-test-coverage.md Step 4, coverage already
-  ≥ 80%) is not a blocking finding and never fails a pass on its own.
+- Never report `pass` while a blocking finding exists (`fixes` non-empty), coverage < 80%, a test
+  command exited non-zero, or the checklist is empty. A `TEST-*` advisory gap (unit-test-coverage.md
+  Step 4, coverage already ≥ 80%, suite passed) is not a blocking finding and never fails a pass on
+  its own.
 - Keep verbose analysis in the category files; the inline object stays under 400 tokens.
 - Severity scale for every area: `high` = exploitable or breaks a requirement/invariant;
   `medium` = degrades correctness, security posture, or maintainability; `low` = cosmetic or

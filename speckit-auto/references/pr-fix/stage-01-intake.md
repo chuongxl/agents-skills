@@ -38,8 +38,8 @@ ordinary branch rename or create a feature artifact folder.
    Derive `source_repo_path` from the primary checkout registered in the common Git repository,
    even when invocation starts in a supplied linked worktree.
 5. Mirror integration config only when absent in the worktree; never overwrite existing config.
-   Ensure scratch is excluded without editing unrelated tracked files. Apply safe submodule
-   handling from the ordinary gate if needed. Retain the absolute event helper path and run ID,
+   Ensure scratch is excluded without editing unrelated tracked files. Apply
+   [../shared/submodules.md](../shared/submodules.md) §1 when a workspace is a submodule. Retain the absolute event helper path and run ID,
    load [../shared/run-events.md](../shared/run-events.md), and invoke its `init` once with the
    original source and actual worktree; this emits `run_started` and the `01-intake` start.
    Only a successful tool result opens the gate; on denial or failure stop as run-events.md directs.

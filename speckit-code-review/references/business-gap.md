@@ -4,8 +4,10 @@ Validate that every requirement in the checklist is fully implemented in the cha
 
 ## Steps
 
-1. Take the checklist from SKILL.md **Requirement Checklist**. If it was synthesized (spec had no
-   IDs), review against it exactly as if the IDs were declared.
+1. Take the checklist from SKILL.md **Requirement Checklist**. When Procedure step 1 reused a
+   `spec_context` from state, that checklist is authoritative — do not re-extract it, and rebuild
+   the detail file's `synthesized_requirements` from it. If it was synthesized (spec had no IDs),
+   review against it exactly as if the IDs were declared.
 2. For each requirement, review the implementation line-by-line and map it to concrete evidence:
    `file`, `method/function`, `line range`, and a short explanation of how the code satisfies it.
 3. Classify each requirement:
@@ -19,6 +21,10 @@ Validate that every requirement in the checklist is fully implemented in the cha
    validation branch is absent). Emit a matching `fixes` entry.
 
 ## Functional Checklist
+
+> These are requirement-coverage prompts. A technical concern that a specialist lens owns
+> (performance, api-contract, data-migration, security-*) is judged once there — never report a
+> second finding for the same defect.
 
 - Missing requirements (specified behavior not implemented)
 - Conflicting requirements (contradicts spec or another requirement)

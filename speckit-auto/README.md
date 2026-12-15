@@ -1,8 +1,8 @@
 # Speckit Auto — Spec-Driven Delivery Pipeline
 
-![Version](https://img.shields.io/badge/version-0.14.1-blue)
+![Version](https://img.shields.io/badge/version-0.16.3-blue)
 
-**Version**: 0.14.1
+**Version**: 0.16.3
 **Author**: Alex Nguyen
 
 Give it a requirement, a Jira issue or a GitHub issue. It returns a reviewed, committed, pushed
@@ -30,7 +30,7 @@ Speckit Auto forces the work through a fixed, auditable pipeline:
 2. **Implement against the spec.** Every task traces back to an acceptance criterion.
 3. **Review until it passes.** `speckit-code-review` compares the code to the spec and returns a
    strict JSON verdict. The loop fixes findings and re-reviews until the verdict is `pass`.
-4. **Publish the PR.** Commit, push, mark the spec `completed`, and open a PR for review if authorized.
+4. **Publish the PR.** Commit, mark the spec `completed`, make the single implementation push, and open a PR for review if authorized.
 
 | You provide | You get |
 |-------------|---------|
@@ -45,7 +45,7 @@ flowchart LR
   A[Requirement / issue] --> S1[01 Preflight + Intake]
   S1 --> S2[02 Spec / Design]
   S2 --> S3[03 Implement + Review loop]
-  S3 -->|review = pass| S4[04 Commit + push]
+  S3 -->|review = pass| S4[04 Commit]
   S4 --> S5[05 Verification]
   S5 --> S6[06 Complete + PR]
   S3 -->|findings| S3
@@ -57,9 +57,9 @@ flowchart LR
 | **01 Preflight + Intake** | Linked git worktree and feature branch; run events initialised; provider validated (missing framework is installed on confirmation); project context loaded from `docs/guidelines/architecture.md`; Jira/GitHub issue read | Provider install confirmation, only if missing |
 | **02 Spec / Design** | Spec, plan and tasks written by the provider, then self-reviewed; spec and plan committed before code | Review interviews, then a start-implementation confirmation |
 | **03 Implement + Review** | Implement, converge, run project checks, run `speckit-code-review`, fix, repeat until `pass`. A circuit breaker bounds runaway loops | None. This is a **no-stop zone** in both modes |
-| **04 Review + Commit** | Human reviews the result, then the implementation is committed and pushed | Implementation approval |
+| **04 Review + Commit** | Human reviews the result, then the implementation is committed (no push here; the implementation is pushed once in Stage 06) | Implementation approval |
 | **05 Verification** | Optional. Updates and runs the project's `verify-<app>` skill, then judges the evidence against the acceptance criteria | Pass / investigate confirmation |
-| **06 Complete + PR** | Tears down anything Stage 05 started, commits verification artifacts, marks the spec `completed`, pushes, and opens a PR ready for review | `pr-publish` approval |
+| **06 Complete + PR** | Tears down anything Stage 05 started, marks the spec `completed`, makes one final commit, pushes once, and opens a PR ready for review | `pr-publish` approval |
 
 Details worth knowing:
 
@@ -154,7 +154,7 @@ safely, stop the run.
 |---|---------|------------------|
 | Stage 02 | Review interviews and start-implementation confirmation | Autonomous self-review |
 | Stage 03 | No-stop review loop | No-stop review loop |
-| Stage 04 | Human approves the commit and push | Auto-commit with generated message |
+| Stage 04 | Human approves the commit | Auto-commit with generated message |
 | Stage 05 | Human confirms the verification result | Result auto-assessed against the spec |
 | Stage 06 | `pr-publish` gate; declining skips the PR | Opens the PR ready for review |
 | Best for | Production, regulated or high-stakes work | Internal tools, experiments, continuous delivery |
@@ -239,6 +239,7 @@ are never re-read. Stage-local context is dropped on leaving a stage.
 | `references/pipeline/stage-0N-*.md` | Entering that stage |
 | `references/shared/run-events.md` | First event initialization, after the worktree gate |
 | `references/shared/commit.md` | First commit gate |
+| `references/shared/submodules.md` | A repo has `.gitmodules` or a workspace is a submodule |
 | `references/shared/host-adaptation.md` | A step needs an ask tool, skill dir or install host key |
 | `references/shared/integration-setup.md` | `--integration` runs |
 | `references/providers/<provider>-install.md` | Provider validation failed |
@@ -283,7 +284,7 @@ lets a monitor follow a run without parsing logs.
   truncating history.
 - Emission uses Node builtins with JSON on stdin, never shell-interpolated JSON. A validation or
   write error stops the run explicitly. No raw answers, credentials or file contents are emitted.
-- Completion is emitted only after the implementation and spec-completion pushes succeed.
+- Completion is emitted only after the final commit and its single push succeed.
 
 Schema, bounds and failure handling are in
 [references/shared/run-events.md](references/shared/run-events.md). Manual host and provider

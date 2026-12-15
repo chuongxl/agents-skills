@@ -5,9 +5,9 @@ description: |
   pluggable provider: github-speckit (repo-installed GitHub Spec Kit agents) or superpowers
   (obra/superpowers skills library). Handles provider setup and auto-install, Jira/GitHub
   issue intake, spec/design, implementation, a speckit-code-review remediation loop until
-  pass, human review (default) or YOLO commit and push, optional Stage 05 verification, and a
-  Stage 06 that completes the spec and opens a pull request ready for review behind its own
-  approval gate (default mode) or authorized by --yolo. Use when a feature must go from requirement to
+  pass, human review (default) or YOLO auto-commit, optional Stage 05 verification, and a
+  Stage 06 that completes the spec, makes the run's single push, and opens a pull request ready
+  for review behind its own approval gate (default mode) or authorized by --yolo. Use when a feature must go from requirement to
   committed, PR-ready implementation in one run, or to push a fix to an existing open PR
   (--pr-fix).
 compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/ (/opt/data/skills/ in Docker). Requires git, bash, and Node.js >=22.13; network access for Jira/GitHub issue intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes uses a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.14.1"
+  version: "0.16.3"
 ---
 
 # Speckit Auto
@@ -114,6 +114,7 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/pr-fix/stage-0{1,2,3,6}-*.md` | only for `--pr-fix`, when the current stage directs |
 | `references/shared/commit.md` | first commit gate reached (Stage 02 → 03) |
 | `references/shared/git-hooks.md` | Stage 03 R2c, or a commit/push fails with git hook output |
+| `references/shared/submodules.md` | a repo has `.gitmodules`, or a workspace is a submodule |
 | `references/shared/host-adaptation.md` | a step needs an ask-tool name, skill dir, or install host key |
 | `references/shared/integration-setup.md` | `--integration` present (setup runs; no stage file loads) |
 | `references/providers/<provider>-install.md` | provider validation fails — never on a healthy run |
@@ -140,8 +141,8 @@ one, also drop its `loaded_guidelines` cache entry so a later stage knows to re-
   commit message and a verification result auto-assessed against the spec (a mismatch loops back
   to Stage 03 instead of continuing). YOLO authorizes opening a pull request ready for review.
 
-Stages 04 and 06 run in both modes — Stage 06 (commit verification artifacts, mark spec completed,
-push, offer the PR) is never skipped by mode — unless an earlier stage hard-fails and stops the
+Stages 04 and 06 run in both modes — Stage 06 (clean up, mark the spec completed, one final commit
+and push, offer the PR) is never skipped by mode — unless an earlier stage hard-fails and stops the
 run (a Stage 05 environment failure retries once, then YOLO continues as `verification: unavailable` and default mode asks; only a `Stop` answer cleans up, emits `run_failed`, and does not reach
 Stage 06). Stage 05 itself is conditional on the
 `--integration`-time verification opt-in, independent of default/YOLO mode. Stage 03 is a NO-STOP
@@ -156,10 +157,10 @@ unrelated spec completed.
 | `speckit-code-review` | Authoritative JSON pass/fail review gate | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
-All three are provider-independent and used by every provider. `create-verification-skill` is
+Both are provider-independent and used by every provider. `create-verification-skill` is
 conditional on the `verification` opt-in persisted at `--integration` setup time
-([shared/integration-setup.md](references/shared/integration-setup.md)); the other two run on
-every pipeline invocation except a PR fix without a matching spec, which uses direct review.
+([shared/integration-setup.md](references/shared/integration-setup.md)); `speckit-code-review` runs
+on every pipeline invocation except a PR fix without a matching spec, which uses direct review.
 
 ## Project Coding Rules
 
@@ -184,8 +185,8 @@ dependencies. No valid block → every one of those steps is skipped silently.
 At each checkpoint, report: current stage, result (`done` / `needs changes` / `failed`), next
 stage. At completion (Stage 06), report: resolved provider, `speckit-code-review` final status
 (`pass`), verification outcome (`skipped`, `passed` or `unavailable`, plus investigate-loop count if any),
-implementation commit status/hash, the verification-artifact commit (if any), the spec completion
-commit hash, pushed branches, and per-repo PR outcomes. For a setup invocation (`--integration`),
+implementation commit status/hash, the final commit hash (spec completion, plus verification
+artifacts when present), the pushed branch, and per-repo PR outcomes. For a setup invocation (`--integration`),
 report: resolved provider, verification opt-in result, coding-rules result, file written, scope, and
 the next command.
 For a PR fix with no matching spec, report direct-review evidence instead of a spec review status

@@ -20,6 +20,10 @@ with per-step `test-driven-development` and `systematic-debugging` on failures.
 
 At actual entry or re-entry emit `{type: "stage_started", stage: "03-implement-review"}` via the
 shared JSON stdin invocation. Do not replay it merely because context resumed.
+At the first actual entry, before any implementation step, set `implementation_started: true` in
+run state. Implementers commit as they go (and PHASE 2 may add a checkpoint commit), so from here on
+the branch can carry unpushed implementation commits; a later Stage 02 re-entry reads this flag to
+defer its push.
 No waiting events or questions are added in this no-stop stage. Review/test failures and
 plan regeneration remain working iterations, not terminal events; do not finish this stage
 until the authoritative review passes.
@@ -38,10 +42,13 @@ the `repo_map` (so each file lands in the right workspace), any relevant guideli
 Every step goes through the `skill` tool (run contract, Invocation Channel); after each call apply
 the adapter's Step Completion Protocol before continuing the loop. `speckit-code-review` runs
 **inline** via the `skill` tool — never as a background agent — and always with the spec path
-passed explicitly (`specs/<feature_folder>/spec.md`). When `coding_rules` is set, also pass it
-as the `coding_rules` input so the review uses the block cached at Stage 01, not a file that may
-have changed mid-run. An unresolvable skill is a provider
-validation failure → adapter install recovery, not a stop.
+passed explicitly (`specs/<feature_folder>/spec.md`). Always pass the Stage 01 Project Context as
+the `project_context` input (`arch_pattern`, `repo_map`, `linked_guidelines`, `loaded_guidelines`),
+so the guidelines pass reuses it instead of re-reading `docs/guidelines/architecture.md` on every
+fix iteration. Always pass `caller_gates: ["git-hooks"]`, because R2c runs every hook command
+itself; the reviewer then skips its own hook checks. When `coding_rules` is set, also pass it as the `coding_rules` input so the review
+uses the block cached at Stage 01, not a file that may have changed mid-run. An unresolvable skill
+is a provider validation failure → adapter install recovery, not a stop.
 
 ## Large Scope (condensed)
 
@@ -57,10 +64,9 @@ verify them first:
 
 1. Collect every distinct `workspace` path from the tasks artifact.
 2. For each one missing or empty inside the worktree:
-   - **Listed in `.gitmodules`** → initialize it now:
-     `git -C <worktree> submodule update --init <path>`, then branch inside it off a synced base
-     per the Stage 01 submodule rules. Init failure → retry once; still failing → stop and report
-     the exact git error.
+   - **Listed in `.gitmodules`** → initialize it now per
+     [../shared/submodules.md](../shared/submodules.md) §1, then branch inside it off a synced base
+     (§2). Init failure → retry once; still failing → stop and report the exact git error.
    - **NOT in `.gitmodules`** → stop with an actionable error naming the missing directories and
      stating they must be present in the repo (added as submodules or committed) before Stage 03
      can run — never guess remotes, never switch to the main checkout.
@@ -70,10 +76,10 @@ verify them first:
    so build/test tooling is detectable; failure → log a warning and continue, never a stop.
 4. Only then enter PHASE 1.
 
-## Submodules (condensed)
+## Submodules
 
-Modified submodules: branch inside each one off a synced base (Stage 01 rules), commit submodule
-changes first, then the parent pointer update.
+Modified submodules follow [../shared/submodules.md](../shared/submodules.md) §2: branch inside
+each one off a synced base, commit there first, then the parent pointer update.
 
 ## NO-STOP ZONE (canonical statement)
 
@@ -130,27 +136,42 @@ PHASE 2 — Code review loop
        - apply Critical/Important findings immediately (TDD); log Minor findings
        - once it returns findings, set r0_completed = true and skip R0 on every later re-entry
          (speckit-code-review is the authoritative gate)
-  R1 — Invoke speckit-code-review with the explicit spec path AND `base_ref` = `BASE_SHA`
-       (merge-base with the base branch); receive the JSON result. Passing `base_ref` keeps
+  R1 — Invoke speckit-code-review with the explicit spec path, `base_ref` = `BASE_SHA`
+       (merge-base with the base branch), the Stage 01 `project_context`, `caller_gates: ["git-hooks"]`, and
+       `coding_rules` when set; receive the JSON result. Passing `base_ref` keeps
        checkpoint-committed implementation in the review scope — without it the review sees
        only uncommitted changes and a clean tree falsely reports `Business cover: 0%`.
   R2 — Read result.status
        IF "pass"   → go to R2c (project checks) — not yet an exit
        IF "failed" → go to R2b immediately. No summary, no turn end, no user question.
-  R2c — Project checks gate (after a review `pass`, both modes, no questions). Run the repo's
-       own checks for every touched workspace, best-effort detected from its manifests: test,
-       lint, typecheck, build (e.g. `package.json` scripts, `Makefile` targets, `go test ./...`,
-       `mvn -q test`, `pytest`), **plus every git hook check** (husky, pre-commit, lefthook,
-       lint-staged, pre-push) per [../shared/git-hooks.md](../shared/git-hooks.md), so a hook
-       that would reject the commit or push fails here, not at Stage 04. Record per check
-       `{name, command, result}` in run state as `checks`. No detectable checks → record
-       `checks: none detected` and exit.
+  R2c — Project checks gate (after a review `pass`, both modes, no questions). One owner per
+       check, so nothing runs twice: the review already executed the test suite for every
+       touched workspace and returned `state_file.checks` — reuse an entry verbatim (a
+       `pass` is the test check; a `fail` is a failing-test fix for R6) only when its
+       `tree_fingerprint` equals the fingerprint of that workspace now (Tree Fingerprint
+       below — the same command speckit-code-review uses). HEAD alone is never the
+       freshness key: fix iterations change the worktree without committing. An entry with a
+       different or missing `tree_fingerprint` is stale — re-run that workspace's test command
+       once. Run only what the review did not: build, lint and typecheck for each
+       touched workspace, detected best-effort from its manifests (e.g. `package.json` scripts,
+       `Makefile` targets, `go build ./...`, `mvn -q -DskipTests package`), **plus every git
+       hook check** (husky, pre-commit, lefthook, lint-staged, pre-push) per
+       [../shared/git-hooks.md](../shared/git-hooks.md) — the hook gate is owned here, so a hook
+       that would reject the commit or push fails here, not at Stage 04. When the review detected
+       no test runner, or the installed reviewer predates `state_file.checks`, run that
+       workspace's test command here once. Keep the review's entries unchanged and **append**
+       each pipeline check in the same shape (`{name, workspace, command, result, coverage?,
+       tree_fingerprint}`;
+       `workspace: "<repo-root>"` for repo-level checks, no `coverage`) to run state as `checks`;
+       never rewrite an entry the review published. No detectable checks → record
+       `checks: none detected` and exit. A formatter or hook that rewrote files after the review
+       changes the fingerprint, so the same rule re-runs the test entry once before exiting.
        IF all pass → EXIT STAGE 03 → load stage-04-finish.md immediately in the same turn
                      (default mode: Stage 04 human review; --yolo: YOLO auto-commit path)
        IF any fail → treat each failure as a CODE-*/TEST-* fix (R4 input, ONLY-code route), go to
-                     R6, then back to R1. A pre-existing failure proven on the base commit
-                     (run the same check at `BASE_SHA` once) is logged under `checks` as
-                     `pre-existing` and does not block.
+                     R6, then back to R1. A pre-existing failure is proven once by running that
+                     same check at `BASE_SHA`, logged under `checks` as `pre-existing`, and does
+                     not block.
        A check that cannot run (missing tool, no network) is `skipped: <reason>`, never a stop.
        The circuit breaker's `tests_failing` exit applies when the same check fails 5×.
   R2b — Empty-implementation guard: IF `Business cover` is 0% (or the review scope contains no
@@ -185,8 +206,27 @@ PHASE 2 — Code review loop
          implementation skill
        Do NOT end the turn after applying fixes — continue the flow immediately.
   R7 — Superpowers: re-run verification-before-completion scoped to the touched tasks/tests, then
-       go to R1 (never to R0 — r0_completed). Github-speckit: go straight to R1.
+       go to R1 (never to R0 — r0_completed). Skip the test re-run only when the last review
+       recorded a passing test entry whose `tree_fingerprint` equals the workspace's fingerprint
+       now; after R6 changed code it never does.
+       Github-speckit: go straight to R1.
 ```
+
+## Tree Fingerprint
+
+Freshness key for reused test evidence. Run it inside the workspace root (`git -C <path>` for a
+submodule):
+
+```bash
+{ git rev-parse HEAD; git diff HEAD --binary --submodule=diff; git ls-files --others --exclude-standard |
+  while IFS= read -r f; do printf '%s:%s\n' "$f" "$(git hash-object -- "$f")"; done; } |
+  git hash-object --stdin
+```
+
+Run scratch (`.speckit/`, `.superpowers/`) is git-ignored, so writing review or run state does not
+change it. `--submodule=diff` puts uncommitted edits inside a submodule into the parent's
+fingerprint; a plain diff shows only a fixed `-dirty` marker, so a second edit there would leave
+the fingerprint unchanged and stale test evidence would be reused.
 
 ## Loop Invariants
 

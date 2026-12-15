@@ -9,6 +9,10 @@ cryptography misuse).
 
 ## Checklist
 
+> An active security lens (`security-appsec-deep`, `security-config`, `security-infra`,
+> `supply-chain`) owns its items; raise each defect once, in the lens, and keep this checklist for
+> what no active lens covers.
+
 - **Auth / AuthZ** — missing authentication, broken access control, privilege escalation, IDOR,
   missing ownership checks
 - **Injection** — SQL, NoSQL, command, LDAP, XPath, template

@@ -8,14 +8,20 @@ plus this run's staged and unstaged changes; exclude and preserve unrelated init
 When no matching spec or tasks exist, give the implementer the PR/request basis, intended changes
 and relevant project context instead of a nonexistent plan path. Identify touched workspaces from
 the requested fix and changed paths rather than a tasks artifact, and apply the shared workspace
-pre-flight and safe submodule rules to those workspaces. Pass `coding_rules` to the implementer
-and to `speckit-code-review` when Stage 01 set it; a PR fix adds no dependency the PR or request
-does not call for.
+pre-flight plus the submodule rules in [../shared/submodules.md](../shared/submodules.md) to those
+workspaces. Pass `coding_rules` to the implementer
+and to `speckit-code-review` when Stage 01 set it, along with the Project Context
+`project_context` when this run loaded one. Always pass `caller_gates: ["git-hooks"]` to
+`speckit-code-review`, since R2c runs the hooks; a PR fix adds no dependency the PR or request does not
+call for.
 
 When Stage 02 identified a relevant spec, invoke `speckit-code-review` inline with that spec and
 the merge-base `base_ref`, passing the initial dirty paths as `exclude_worktree_paths`. When there
-are initial dirty paths, confirm support by inspecting the installed `speckit-code-review/SKILL.md`
-that will actually run — it must define `exclude_worktree_paths` under Inputs (added in v0.0.5);
+are initial dirty paths, confirm support with a targeted search of the installed
+`speckit-code-review/SKILL.md` that will actually run — it must define `exclude_worktree_paths`
+under Inputs (added in v0.0.5). Search only that section, never loading the file into context:
+`awk '/^## /{s=$0} index($0,"exclude_worktree_paths") && s=="## Inputs"{print NR; exit}' <file>`
+must print a line number;
 do not substitute the repo copy or infer support from `speckit-auto`'s version. If absent, stop with
 the diagnostic "update `speckit-code-review` to v0.0.5 or later to review a dirty PR-fix worktree",
 rather than treating an unscoped review as passing. Also check that the fix request is addressed.
