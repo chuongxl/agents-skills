@@ -15,18 +15,19 @@ The skill works with specs from any source — numbered requirement lists (GitHu
 - Identify test coverage gaps systematically
 - Resume interrupted reviews via saved state files
 
-## Review Modes (runtime-agnostic)
+## Review Profiles (runtime-agnostic)
 
-The skill selects one mode before review work starts:
+The skill selects one profile before review work starts (input: `review_profile` or alias `review_mode`):
 
-- **Spec-aware** — a matching `specs/*/spec.md` is in scope (explicit spec path/caller context,
-  a changed spec file, or a feature key/slug match in the branch/PR/issue). This is the full
-  specification-driven review described throughout this README; behavior is unchanged.
-- **Lightweight** — no spec is in scope. The review is a smaller focused diff review for
-  correctness, security, logic errors, missing tests, and risky regressions. It does not load
-  spec-review references, does not require spec artifacts, and never emits `Business cover` or
-  `FR-*`/`NFR-*` spec-coverage claims. The inline JSON carries
-  `review_mode: "lightweight"` / `spec_in_scope: false`, and its compact JSON carries
+- **Full** (`review_profile: full`, reported as `review_mode: "spec-aware"`) — a matching
+  `specs/*/spec.md` is in scope (explicit spec path/caller context, a changed spec file, or a
+  feature key/slug match in the branch/PR/issue). This is the full specification-driven review
+  described throughout this README; behavior is unchanged.
+- **Compact** (`review_profile: compact`, reported as `review_mode: "lightweight"`) — no spec is in
+  scope. The review is a smaller focused diff review for correctness, security, logic errors,
+  missing tests, and risky regressions. It does not load spec-review references, does not require
+  spec artifacts, and never emits `Business cover` or `FR-*`/`NFR-*` spec-coverage claims. The
+  inline JSON carries `review_mode: "lightweight"` / `spec_in_scope: false`, and
   `review_note: "No spec in scope — lightweight review"`.
 
 Any CI/agent runtime may select the mode before invoking the skill using its own signals; the
@@ -535,7 +536,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.4.0
+**Version:** 0.4.1
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

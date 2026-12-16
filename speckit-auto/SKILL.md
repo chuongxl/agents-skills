@@ -154,7 +154,7 @@ unrelated spec completed.
 
 | Sub-skill | Purpose | Invocation |
 |-----------|---------|------------|
-| `speckit-code-review` | Authoritative JSON pass/fail review gate (spec-aware when a spec is in scope; lightweight when no spec is in scope) | `skill` tool, name `speckit-code-review` |
+| `speckit-code-review` | Authoritative JSON pass/fail review gate (`full`/spec-aware when a spec is in scope; `compact`/lightweight when no spec is in scope) | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
 Both are provider-independent and used by every provider. `create-verification-skill` is
