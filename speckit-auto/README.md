@@ -28,8 +28,8 @@ Speckit Auto forces the work through a fixed, auditable pipeline:
 
 1. **Write the spec first.** Requirements, plan and tasks are produced and committed before any code.
 2. **Implement against the spec.** Every task traces back to an acceptance criterion.
-3. **Review until it passes.** `speckit-code-review` uses **spec-aware** mode when a spec is in
-   scope (full spec comparison) and **lightweight** mode when no spec is in scope (focused diff
+3. **Review until it passes.** `speckit-code-review` uses **full** (spec-aware) mode when a spec is in
+   scope and **compact** (lightweight) mode when no spec is in scope (focused diff
    review, no `Business cover`/spec-pass claim). The loop fixes findings and re-reviews until the
    verdict is `pass`.
 4. **Publish the PR.** Commit, mark the spec `completed`, make the single implementation push, and open a PR for review if authorized.

@@ -15,18 +15,19 @@ metadata:
   specification: agentskills.io/specification
   output_contract: strict-json
   author: Alex Nguyen
-  version: "0.4.0"
+  version: "0.4.1"
 ---
 
 # Speckit Code Review
 
-Review a code change set and return a strict JSON verdict. Two modes, selected before any review work:
+Review a code change set and return a strict JSON verdict. Two profiles, selected before any review work:
 
-- **Spec-aware mode** — a matching `specs/*/spec.md` is in scope for the change. Compare implementation
-  to that spec and produce the full spec-coverage verdict (existing behavior).
-- **Lightweight mode** — no matching spec is in scope. Do a focused diff review for correctness,
-  security, logic errors, missing tests, and risky regressions. Do **not** load spec-review reference
-  files or produce spec-coverage artifacts, and do **not** claim `Business cover` / spec pass.
+- **Full profile** (`spec-aware`) — a matching `specs/*/spec.md` is in scope for the change. Compare
+  implementation to that spec and produce the full spec-coverage verdict (existing behavior).
+- **Compact profile** (`lightweight`) — no matching spec is in scope. Do a focused diff review for
+  correctness, security, logic errors, missing tests, and risky regressions. Do **not** load
+  spec-review reference files or produce spec-coverage artifacts, and do **not** claim `Business cover`
+  / spec pass.
 
 The spec (spec-aware mode) may come from `speckit.specify` (usually already has `FR-*`/`NFR-*` IDs) or
 from `superpowers:brainstorming` (narrative design doc, usually no IDs) — both are reviewed identically.
@@ -44,10 +45,11 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
 
 ## Inputs
 
-- Optional `review_mode`: `spec-aware` or `lightweight`. Callers may set it explicitly to skip
-  detection. Never force `lightweight` when a spec path/caller-provided spec context is present or
-  a matching `specs/*/spec.md` is in scope. When omitted, select the mode using **Mode selection**
-  below before review work begins (and record the selection in the result).
+- Optional `review_profile` (alias `review_mode`): `full` (`spec-aware`) or `compact` (`lightweight`).
+  Callers may set it explicitly to skip detection. Never force `compact`/`lightweight` when a spec
+  path/caller-provided spec context is present or a matching `specs/*/spec.md` is in scope. When
+  omitted, select the profile using **Mode selection** below before review work begins (and record the
+  selection in the result).
 - `spec.md` for the target feature (required for spec-aware mode). Sibling `plan.md`, `data-model.md`
   and `contracts/` are read as planning context only, never as a requirements source. When a spec
   path is given, or a spec is in scope, run spec-aware mode. If a spec is in scope but the path is
@@ -102,7 +104,7 @@ Claude Code and OpenCode expose the same capabilities under their own names (`Ba
 
 ## Mode selection (runtime-agnostic)
 
-Resolve the mode once, before loading review references:
+Resolve the profile once, before loading review references (`full` = spec-aware, `compact` = lightweight):
 
 1. **Explicit spec path / caller-provided spec context** → `spec-aware`.
 2. **Changed `specs/*/spec.md` in the resolved review scope** (including a spec-only change) → `spec-aware`
@@ -111,15 +113,15 @@ Resolve the mode once, before loading review references:
 3. **Feature key/slug match** (no spec changed): derive a feature key from the branch name or
    PR/issue title (ticket key like `ABC-123`, or a slug matching a `specs/<feature-folder>/` name) and
    resolve `specs/<feature-folder>/spec.md` → `spec-aware` when exactly one match is found.
-4. **No spec in scope** (none of the above) → `lightweight`.
+4. **No spec in scope** (none of the above) → `compact` (`lightweight`).
 
 Portable examples (signals, not required runtime fields): a diff touching `specs/010-user-login/spec.md`;
 a branch/PR title containing `010-user-login` or `DDM-6157` that maps to one spec folder; a caller
 passing a spec path. Callers may add their own signals, but must not force spec-aware mode without a
 resolvable spec.
 
-Log the selected mode before review work (e.g. `[Code Review] Mode: spec-aware (specs/010-user-login/spec.md)` or
-`[Code Review] Mode: lightweight (no spec in scope)`). The mode is fixed for the run.
+Log the selected profile before review work (e.g. `[Code Review] Mode: spec-aware (specs/010-user-login/spec.md)` or
+`[Code Review] Mode: compact/lightweight (no spec in scope)`). The profile is fixed for the run.
 
 ## Spec ID
 
@@ -159,9 +161,9 @@ Lightweight mode does not build a requirement checklist and does not emit `FR-00
 
 ## Procedure
 
-Select the mode first (see **Mode selection**). Then follow only the matching path.
+Select the profile first (see **Mode selection**). Then follow only the matching path.
 
-### Spec-aware mode (unchanged)
+### Full profile / spec-aware mode (unchanged)
 
 1. **Spec context (read once, reuse while unchanged).** Compute `spec_fingerprint` as the hash of
    `<path>:<git hash-object <path>>` lines for `spec.md`, then `plan.md`, `data-model.md` and every
@@ -241,11 +243,13 @@ Select the mode first (see **Mode selection**). Then follow only the matching pa
    **and** the checklist is non-empty; otherwise `failed`. `fixes` reflects the same blocking set,
    so `fixes` empty and blocking-finding count zero always agree.
 
-### Lightweight mode (no spec in scope)
+### Compact profile / lightweight mode (no spec in scope)
 
 Purpose: a focused diff review when no spec coverage audit is needed. This path is intentionally
 smaller — it does **not** load spec-review reference files and it does **not** compute business
-coverage.
+coverage. Load only references needed by the active checks (hook checks only when caller does not
+own them; reuse-dependencies only when the coding-rules gate passes). Never load `review-plan.md`,
+`business-gap.md`, or spec/plan/contracts artifacts when no spec is in scope.
 
 1. Resolve the git change set as review scope (union with `git diff <base_ref>...HEAD` when a
    `base_ref` was passed), applying `exclude_worktree_paths` and the Submodule Expansion rules
@@ -282,7 +286,7 @@ Return **exactly one compact JSON object**, ≤ 400 tokens, no markdown, no pros
 Field names are literal (keep spaces and capitalization). Never mirror verbose findings inline —
 they already live in the files.
 
-| Field | Spec-aware mode | Lightweight mode |
+| Field | Full / spec-aware | Compact / lightweight (no spec in scope) |
 |---|---|---|
 | `status` | `"pass"` or `"failed"` | `"pass"` or `"failed"` |
 | `Business cover` | percent string, `"0%"`–`"100%"` (required) | **omit** — never emit a spec-coverage value or claim |
