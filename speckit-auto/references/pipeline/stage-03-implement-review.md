@@ -8,8 +8,10 @@ Discard Stage 02 interview context at entry. This stage is a NO-STOP ZONE.
 Load [../pr-fix/stage-03-implement-review.md](../pr-fix/stage-03-implement-review.md) and
 follow its review loop instead of the feature-specific loop below. Retain the no-stop rule,
 R2c project checks, circuit breaker and exit events. On a check failure return to the PR-fix
-loop, not the feature loop's R6 and R1. A direct review does not invoke or require a pass from
-`speckit-code-review`; its invocation and spec path are required only for spec-based review.
+loop, not the feature loop's R6 and R1. A PR fix with no matching spec uses `speckit-code-review`
+in **lightweight mode** (no spec in scope, no `Business cover`/spec-pass claim); a PR fix with a
+matching spec uses **spec-aware mode** with the spec path. `speckit-code-review` is always the
+review mechanism; only the mode differs.
 When no matching spec or tasks exist, use the PR reference's implementation context and
 workspace pre-flight instead of the artifact-specific requirements below.
 

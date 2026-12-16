@@ -28,7 +28,7 @@ explicit `"verification_yolo": true` lets `--yolo` run Stage 05 (with the scrubb
   description, fix request and actual changed paths in place of spec/plan, and assess evidence
   against the requested behavior without inventing spec criteria. Report unexercised behavior
   honestly. On an investigation or mismatch, return through the PR-fix Stage 02/03 routes and
-  repeat direct review (not `speckit-code-review`) when no matching spec exists.
+  repeat the lightweight `speckit-code-review` pass when no matching spec exists.
 
 ## 2. Update the project verification skill for this feature
 

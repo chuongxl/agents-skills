@@ -73,10 +73,11 @@ authorized destinations.
 7. **The Stage 02 → 03 handoff is never a stop.** Finishing Stage 02 is not by itself a reason to
    end the turn.
 
-8. **Stage 03 is a NO-STOP ZONE** in both modes. The success exit is a passing spec-based review,
-   or the explicitly documented direct review for a PR fix with no matching spec, plus the
-   project-checks gate (R2c); the circuit breaker and the hard stops in the Turn-End Whitelist
-   still apply. A `failed` review is the input for the next fix iteration, never a stop.
+8. **Stage 03 is a NO-STOP ZONE** in both modes. The success exit is a passing
+   `speckit-code-review` result (spec-aware when a spec is in scope, lightweight when no spec is in
+   scope) plus the project-checks gate (R2c); the circuit breaker and the hard stops in the
+   Turn-End Whitelist still apply. A `failed` review is the input for the next fix iteration, never
+   a stop.
 
 9. **Every commit is conditional**: check `git status --porcelain` first; an already-clean tree is
    a success path, not a failure. Sync before push; PR fixes use the resolved PR head destination
