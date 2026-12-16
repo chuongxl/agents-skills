@@ -15,7 +15,7 @@ license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
   author: Alex Nguyen
-  version: "0.16.3"
+  version: "0.16.4"
 ---
 
 # Speckit Auto
@@ -108,7 +108,7 @@ load only that stage's file — never block asking the user to re-run the skill.
 | `references/shared/run-events.md` | first event initialization after the worktree gate; retain for later emits |
 | `references/pipeline/stage-02-spec-design.md` | entering Stage 02 |
 | `references/pipeline/stage-03-implement-review.md` | entering Stage 03 |
-| `references/pipeline/stage-04-finish.md` | the applicable spec-based or direct review passes and project checks succeed |
+| `references/pipeline/stage-04-finish.md` | the applicable `speckit-code-review` mode passes and project checks succeed |
 | `references/pipeline/stage-05-verification.md` | Stage 04 implementation commit succeeds (or is skipped as already-clean) |
 | `references/pipeline/stage-06-finish.md` | Stage 05 hands off (whether it ran or was skipped) |
 | `references/pr-fix/stage-0{1,2,3,6}-*.md` | only for `--pr-fix`, when the current stage directs |
@@ -154,13 +154,15 @@ unrelated spec completed.
 
 | Sub-skill | Purpose | Invocation |
 |-----------|---------|------------|
-| `speckit-code-review` | Authoritative JSON pass/fail review gate | `skill` tool, name `speckit-code-review` |
+| `speckit-code-review` | Authoritative JSON pass/fail review gate (spec-aware when a spec is in scope; lightweight when no spec is in scope) | `skill` tool, name `speckit-code-review` |
 | `create-verification-skill` | Generate/update the project's `.agents/skills/verify-<app>/` verification skill | `skill` tool, name `create-verification-skill`; only invoked when `--integration` setup enabled verification |
 
 Both are provider-independent and used by every provider. `create-verification-skill` is
 conditional on the `verification` opt-in persisted at `--integration` setup time
 ([shared/integration-setup.md](references/shared/integration-setup.md)); `speckit-code-review` runs
-on every pipeline invocation except a PR fix without a matching spec, which uses direct review.
+on every pipeline invocation. For PR fixes / reviews with no matching spec in scope, use its
+**lightweight** mode (no spec artifacts, no `Business cover`/spec-pass claim); when a matching spec is
+in scope, use **spec-aware** mode (unchanged).
 
 ## Project Coding Rules
 
@@ -189,8 +191,9 @@ implementation commit status/hash, the final commit hash (spec completion, plus 
 artifacts when present), the pushed branch, and per-repo PR outcomes. For a setup invocation (`--integration`),
 report: resolved provider, verification opt-in result, coding-rules result, file written, scope, and
 the next command.
-For a PR fix with no matching spec, report direct-review evidence instead of a spec review status
-or spec completion commit, and report the existing PR URL and verified head SHA.
+For a PR fix with no matching spec, report the lightweight review's status and evidence (never a
+`Business cover`/spec pass) instead of a spec review status or spec completion commit, and report
+the existing PR URL and verified head SHA.
 
 ## Portability Note
 

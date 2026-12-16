@@ -15,6 +15,24 @@ The skill works with specs from any source — numbered requirement lists (GitHu
 - Identify test coverage gaps systematically
 - Resume interrupted reviews via saved state files
 
+## Review Modes (runtime-agnostic)
+
+The skill selects one mode before review work starts:
+
+- **Spec-aware** — a matching `specs/*/spec.md` is in scope (explicit spec path/caller context,
+  a changed spec file, or a feature key/slug match in the branch/PR/issue). This is the full
+  specification-driven review described throughout this README; behavior is unchanged.
+- **Lightweight** — no spec is in scope. The review is a smaller focused diff review for
+  correctness, security, logic errors, missing tests, and risky regressions. It does not load
+  spec-review references, does not require spec artifacts, and never emits `Business cover` or
+  `FR-*`/`NFR-*` spec-coverage claims. The inline JSON carries
+  `review_mode: "lightweight"` / `spec_in_scope: false`, and its compact JSON carries
+  `review_note: "No spec in scope — lightweight review"`.
+
+Any CI/agent runtime may select the mode before invoking the skill using its own signals; the
+detection heuristics are portable (changed spec file, feature key/slug, explicit spec path) and do
+not depend on runtime-specific paths or fields.
+
 ## Core Concepts
 
 ### The Five-Category Review Framework
@@ -399,10 +417,13 @@ Returned directly to caller with these fields (exact names and capitalization pr
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | string | `"pass"` or `"failed"` |
-| `Business cover` | string | e.g., `"85%"` — (requirements_met / total_requirements) × 100, rounded |
+| `review_mode` | string | `"spec-aware"` or `"lightweight"` |
+| `spec_in_scope` | boolean | `true` for spec-aware; `false` for lightweight |
+| `review_note` | string | Lightweight only: `"No spec in scope — lightweight review"`; omitted in spec-aware mode |
+| `Business cover` | string | Spec-aware only: e.g., `"85%"` — (requirements_met / total_requirements) × 100, rounded. **Omitted** in lightweight mode |
 | `unit-test-coverage` | string | e.g., `"82.1%"` or `"N/A"` if no test runner detected |
-| `state_file` | string | Path to resumable state (`.speckit/review-<spec-id>/state.json`, overwritten in place); always included |
-| `detail_files` | object | Map of category → file path; omit categories with no issues |
+| `state_file` | string | Spec-aware: path to resumable state (`.speckit/review-<spec-id>/state.json`, overwritten in place); always included. Lightweight: omitted by default (optional minimal state only when a caller needs it) |
+| `detail_files` | object | Map of category → file path; omit categories with no issues. Lightweight mode never emits `business-gap` |
 | `fixes` | array | Top 3 most critical issues (high → medium → low severity); limit to 3 |
 
 Each `fixes` entry:
@@ -514,7 +535,7 @@ A: Load project security guidelines to enhance the review. Create `references/se
 
 ---
 
-**Version:** 0.3.3
+**Version:** 0.4.0
 **Author:** Alex Nguyen  
 **Spec:** agentskills.io/specification  
 **License:** See repository LICENSE

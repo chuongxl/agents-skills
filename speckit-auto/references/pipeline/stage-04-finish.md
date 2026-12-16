@@ -1,6 +1,6 @@
 # Stage 04: Human Review / Implementation Commit (Provider-Agnostic)
 
-Load after the applicable spec-based or direct review and project checks pass. Two paths:
+Load after the applicable review (`speckit-code-review` spec-aware or lightweight, as selected by scope) and project checks pass. Two paths:
 **default mode** (human review gate is
 mandatory, never skipped) and **YOLO** (no human interactions). Both paths commit the
 implementation and pass control to Stage 05. No push happens here: the implementation is pushed

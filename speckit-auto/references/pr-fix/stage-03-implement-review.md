@@ -15,22 +15,26 @@ and to `speckit-code-review` when Stage 01 set it, along with the Project Contex
 `speckit-code-review`, since R2c runs the hooks; a PR fix adds no dependency the PR or request does not
 call for.
 
-When Stage 02 identified a relevant spec, invoke `speckit-code-review` inline with that spec and
-the merge-base `base_ref`, passing the initial dirty paths as `exclude_worktree_paths`. When there
-are initial dirty paths, confirm support with a targeted search of the installed
-`speckit-code-review/SKILL.md` that will actually run — it must define `exclude_worktree_paths`
-under Inputs (added in v0.0.5). Search only that section, never loading the file into context:
-`awk '/^## /{s=$0} index($0,"exclude_worktree_paths") && s=="## Inputs"{print NR; exit}' <file>`
-must print a line number;
-do not substitute the repo copy or infer support from `speckit-auto`'s version. If absent, stop with
-the diagnostic "update `speckit-code-review` to v0.0.5 or later to review a dirty PR-fix worktree",
-rather than treating an unscoped review as passing. Also check that the fix request is addressed.
-With no matching spec, perform a direct line-by-line review against the PR description, request
-and existing behavior,
-including correctness, security and regression tests. Record `review: direct` and its actual
-findings; never claim `speckit-code-review` passed. Fix blocking findings and repeat the same
-review and checks until clear or the existing circuit breaker fires. Do not treat an unchanged
-fix as successful without evidence that the requested behavior already works.
+When Stage 02 identified a relevant spec, invoke `speckit-code-review` inline in **spec-aware mode**
+with that spec and the merge-base `base_ref`, passing the initial dirty paths as
+`exclude_worktree_paths`. When there are initial dirty paths, confirm support with a targeted search
+of the installed `speckit-code-review/SKILL.md` that will actually run — it must define
+`exclude_worktree_paths` under Inputs (added in v0.0.5). Search only that section, never loading the
+file into context: `awk '/^## /{s=$0} index($0,"exclude_worktree_paths") && s=="## Inputs"{print NR; exit}' <file>`
+must print a line number; do not substitute the repo copy or infer support from `speckit-auto`'s
+version. If absent, stop with the diagnostic "update `speckit-code-review` to v0.0.5 or later to
+review a dirty PR-fix worktree", rather than treating an unscoped review as passing. Also check that
+the fix request is addressed.
+
+With no matching spec, invoke `speckit-code-review` inline in **lightweight mode** (no spec in
+scope). Pass the merge-base `base_ref` and, when present, `exclude_worktree_paths` (same support
+check as above). The lightweight review covers correctness, security, logic errors, missing
+regression tests for the changed behavior, and risky regressions against the PR description/request
+and existing behavior. Record the review's JSON result (`review_mode: "lightweight"`,
+`spec_in_scope: false`) and its actual findings; never claim `Business cover` or a spec pass. Fix
+blocking findings and repeat the same review and checks until clear or the existing circuit breaker
+fires. Do not treat an unchanged fix as successful without evidence that the requested behavior
+already works.
 
 Run the existing R2c project checks and changed-file formatting checks for the fix. A full
 repository check failure is `pre-existing` only when the same command reproduces the same
