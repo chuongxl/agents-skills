@@ -152,9 +152,9 @@ blocks another run in the same worktree.
 ## Invocation Channel (canonical)
 
 All skills — including `speckit-*` — are invoked via the `skill` tool by name, on every host
-(on Hermes Agent this is the `skill_view` tool — see references/shared/host-adaptation.md). The
-`skill` tool is **synchronous**: it returns inline in the same turn, so a skill call is never a
-turn boundary. Never use the `task` tool with a skill name; never shell out to a `copilot` /
-`claude` / `opencode` / `hermes` CLI subprocess; never emit `@speckit.*` or `/speckit.*`. If the
-skill tool cannot resolve a provider skill, that is a provider validation failure (rule 3), not a
-stop.
+(on Hermes Agent this is the `skill_view` tool — see references/shared/host-adaptation.md; Antigravity
+uses its native skill invocation). The `skill` tool is **synchronous**: it returns inline in the same
+turn, so a skill call is never a turn boundary. Never use the `task` tool with a skill name; never
+shell out to a `copilot` / `claude` / `opencode` / `hermes` / `agy` CLI subprocess; never emit
+`@speckit.*` or `/speckit.*`. If the skill tool cannot resolve a provider skill, that is a provider
+validation failure (rule 3), not a stop.

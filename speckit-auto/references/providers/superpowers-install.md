@@ -20,6 +20,10 @@ provider (run contract, rule 2).
    - **OpenCode** / **Hermes Agent** — run the pinned, commit-verified, non-overwriting clone in
      [pins.md](pins.md) ("Superpowers clone"); `<skills dir>` is `.opencode/skills/` (project-local) or the
      Hermes global dir described there. Never improvise another clone command.
+   - **Antigravity** — run the same pinned, commit-verified, non-overwriting clone in
+     [pins.md](pins.md) ("Superpowers clone"); prefer project-local `<skills dir>` as
+     `.agents/skills/` (workspace, shared) or use `~/.gemini/config/skills/` for a global install.
+     Never improvise another clone command.
 
    Host-specific command unavailable → stop and report it as a concrete install failure.
 3. **Confirm the install landed on disk**: re-run the on-disk probe from the current linked
