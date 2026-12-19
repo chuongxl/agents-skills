@@ -8,7 +8,7 @@ description: |
   unit test coverage in both modes.
   Triggers: "speckit code review", "review with spec", "compare code to spec.md", "spec coverage audit",
   "invoke speckit-code-review", "run speckit-code-review".
-compatibility: Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/. Requires git and bash; a spec at specs/<feature-folder>/spec.md is required only for spec-aware mode.
+compatibility: Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, ~/.hermes/skills/, or ~/.gemini/config/skills/ (and workspace .agents/skills/). Requires git and bash; a spec at specs/<feature-folder>/spec.md is required only for spec-aware mode.
 license: MIT
 allowed-tools: bash glob grep view create edit
 metadata:
@@ -41,7 +41,8 @@ the validated `coding_rules` path below.
 Portability note: `allowed-tools` uses GitHub Copilot-style names (`bash glob grep view create edit`).
 Claude Code and OpenCode expose the same capabilities under their own names (`Bash`, `Read`, `Edit`,
 `Write`, `Glob`, `Grep`). Hermes Agent exposes them as `terminal`, `read_file`, `patch`,
-`write_file`, `search_files`. The review procedure below is identical on all four hosts.
+`write_file`, `search_files`. Antigravity exposes equivalent file/terminal/skill tools in its own
+surface. The review procedure below is identical across hosts.
 
 ## Inputs
 

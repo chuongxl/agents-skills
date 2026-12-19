@@ -10,7 +10,7 @@ description: |
   for review behind its own approval gate (default mode) or authorized by --yolo. Use when a feature must go from requirement to
   committed, PR-ready implementation in one run, or to push a fix to an existing open PR
   (--pr-fix).
-compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, and Hermes Agent. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, or ~/.hermes/skills/ (/opt/data/skills/ in Docker). Requires git, bash, and Node.js >=22.13; network access for Jira/GitHub issue intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes uses a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
+compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Discovered from ~/.agents/skills/, ~/.claude/skills/, ~/.config/opencode/skills/, ~/.hermes/skills/ (/opt/data/skills/ in Docker), or ~/.gemini/config/skills/ (and workspace .agents/skills/). Requires git, bash, and Node.js >=22.13; network access for Jira/GitHub issue intake via --issue. Default mode also needs the host's ask/question tool (Copilot ask_user, Claude AskUser, OpenCode question; Hermes/Antigravity use a plain chat message) for the Stage 02, 04, 05 and 06 checkpoints; see references/shared/host-adaptation.md."
 license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
@@ -34,8 +34,8 @@ needed for that gate. Failure handling (including YOLO and Stage 03) is in
 
 ## Entry Dispatch (every invocation)
 
-1. **Parse the invocation text** (slash-command body on Copilot/Claude Code; the natural-language
-   trigger message on OpenCode and Hermes Agent — flags may be embedded anywhere):
+1. **Parse the invocation text** (slash-command body on Copilot/Claude Code/Antigravity; the natural-language
+   trigger message on OpenCode, Hermes Agent, and Antigravity — flags may be embedded anywhere):
    - `--integration <value>` → setup intent (setup ONLY, no pipeline)
    - `--coding-rules <true|false>` → optional setup-only override of the persisted `coding_rules`
      flag (re-enable an opted-out project); invalid outside `--integration` → report and stop
@@ -60,9 +60,10 @@ needed for that gate. Failure handling (including YOLO and Stage 03) is in
    - free text → requirement pipeline intent
 
 2. **Note the host** from the directory this file was loaded from: `~/.copilot/skills/`,
-   `.github/skills/`, `~/.agents/skills/` → Copilot; `~/.claude/skills/` → Claude Code;
+   `.github/skills/` → Copilot; `~/.claude/skills/` → Claude Code;
    `~/.config/opencode/skills/`, `.opencode/skills/` → OpenCode; `~/.hermes/skills/`,
-   `/opt/data/skills/` → Hermes Agent. Directories that overlap
+   `/opt/data/skills/` → Hermes Agent; `~/.gemini/config/skills/`, `.agent/skills/`,
+   `_agents/skills/`, `_agent/skills/` → Antigravity. Directories that overlap
    (`.claude/skills/`, `.agents/skills/`) or any other ambiguity → resolve via the tie-break in
    [references/shared/host-adaptation.md](references/shared/host-adaptation.md). The host is fixed
    for the run; look up host-specific values (ask tool, skill dirs, install host key) from that
@@ -94,8 +95,8 @@ needed for that gate. Failure handling (including YOLO and Stage 03) is in
 
 Never return an acknowledgement-only response. If the skill is already loaded mid-run (resume
 marker: `<skill-context name="speckit-auto">` on Claude Code, `<available_skills>` on OpenCode,
-the skill tool list on Copilot; Hermes Agent sessions never rotate, so the running session itself
-is the resume marker), resume from the current stage using available run context and
+the skill tool list on Copilot; Hermes Agent and Antigravity sessions resume from the running
+session/conversation context), resume from the current stage using available run context and
 load only that stage's file — never block asking the user to re-run the skill.
 
 ## Loading Map
@@ -200,7 +201,8 @@ the existing PR URL and verified head SHA.
 `allowed-tools` uses Copilot-style tool names; Claude Code and OpenCode expose the same
 capabilities under their own names (`Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`, `Skill`).
 Hermes Agent exposes the same capabilities as `terminal`, `read_file`, `write_file`, `patch`,
-`search_files`, `skill_view` (see references/shared/host-adaptation.md).
+`search_files`, `skill_view`; Antigravity exposes equivalent native file/terminal/skill tools
+(see references/shared/host-adaptation.md).
 Never refuse to act because a tool is named differently.
 Resolve `scripts/run-events.mjs` and `scripts/agents-rules.mjs` relative to this loaded skill's
 folder, not the project cwd.

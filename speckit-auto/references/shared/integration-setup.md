@@ -82,14 +82,14 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
            git+https://github.com/github/spec-kit.git@<pinned-commit>`; never PyPI, never a branch, never a tag
            resolved at run time; `uv` missing → stop and ask the user to install it) → `specify version` must
            print the pinned version → `specify init . --integration <host-key>
-           --integration-options="--skills" --force` in `<repo-root>` only → verify all nine skill files exist.
+           --integration-options="--skills" --force` in `<repo-root>` only (Antigravity host key is `agy`) → verify all nine skill files exist.
          - **superpowers:** run the host's plugin/clone+copy command (Copilot:
            `copilot plugin marketplace add obra/superpowers-marketplace` then
            `copilot plugin install superpowers@superpowers-marketplace`; Claude Code: the
            equivalent `/plugin` commands — marketplace installs cannot be pinned, say so; OpenCode and Hermes
            Agent: the pinned, commit-verified, non-overwriting clone in
            [../providers/pins.md](../providers/pins.md) "Superpowers clone" — use that snippet, do not
-           improvise one) → verify on-disk skills.
+           improvise one; Antigravity: same pinned clone into `~/.gemini/config/skills/` or `.agents/skills/`) → verify on-disk skills.
 
          Never invoke `speckit-constitution` or any other provider skill here — the host session
          has not been restarted yet, so an unresolvable skill in setup mode is expected, not a
@@ -175,7 +175,7 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
    - **github-speckit:**
      > ✅ GitHub Speckit is configured. **Please restart your host session (Copilot / Claude
-     > Code / OpenCode / Hermes Agent) now.** After restarting, run:
+     > Code / OpenCode / Hermes Agent / Antigravity) now.** After restarting, run:
      > ```
      > skill speckit-constitution "constitution project to understand the project architecture"
      > ```
@@ -191,7 +191,7 @@ TURN (the one legitimate no-pipeline turn end in the whole skill). Never enter t
 
    - **superpowers:**
      > ✅ Superpowers is configured. **Please restart your host session (Copilot / Claude Code /
-     > OpenCode / Hermes Agent) now** so the new skills are discovered, then re-run your pipeline command.
+     > OpenCode / Hermes Agent / Antigravity) now** so the new skills are discovered, then re-run your pipeline command.
 
      If verification is enabled for this project:
      > A `.agents/skills/verify-<app>/` skill was generated and committed — Stage 05 will run it
