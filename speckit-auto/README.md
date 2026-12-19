@@ -107,8 +107,10 @@ skill speckit-auto --yolo --issue https://jira.example.com/browse/PROJ-456
 skill speckit-auto --pr-fix https://github.com/owner/repo/pull/42 "Fix the failing test"
 ```
 
-On Copilot and Claude Code invoke it as `/speckit-auto <flags>`. On OpenCode and Hermes Agent put
-the flags in the trigger message, for example `@hermes start DEMO-42 --issue <url>`.
+On Copilot and Claude Code invoke it as `/speckit-auto <flags>`. On OpenCode, copy
+`assets/opencode/speckit-auto.md` to `~/.config/opencode/commands/speckit-auto.md` (or
+`.opencode/commands/`) to get `/speckit-auto ...`; otherwise put the flags in the trigger
+message. On Hermes Agent put the flags in the trigger message, for example `@hermes start DEMO-42 --issue <url>`.
 
 <img width="754" height="501" alt="image" src="https://github.com/user-attachments/assets/bc5e90df-0523-4951-a195-3b740d1d38c6" />
 
@@ -268,7 +270,15 @@ you enable verification), into the host's skill directory:
 | OpenCode | `~/.config/opencode/skills/` |
 | Hermes Agent | `~/.hermes/skills/` (`/opt/data/skills/` in Docker) |
 
-The skill is discovered automatically. Requirements:
+The skill is discovered automatically. OpenCode does not create a slash command for a skill; to run
+`/speckit-auto ...` there, also install the bundled command template:
+
+```bash
+mkdir -p ~/.config/opencode/commands
+cp speckit-auto/assets/opencode/speckit-auto.md ~/.config/opencode/commands/speckit-auto.md
+```
+
+Requirements:
 
 - git, bash and **Node.js >=22.13** (checked before any worktree is created)
 - Network access for `--issue`, and `gh` authenticated for GitHub issues and PRs
