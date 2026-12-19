@@ -112,6 +112,10 @@ cp speckit-code-review/assets/opencode/speckit-code-review.md ~/.config/opencode
 
 # Hermes Agent
 cp -r speckit-code-review ~/.hermes/skills/
+
+# Antigravity
+cp -r speckit-code-review ~/.gemini/config/skills/
+# or workspace-local: cp -r speckit-code-review .agents/skills/
 ```
 
 ### Standalone Use
@@ -315,6 +319,7 @@ Copy-Item -Recurse speckit-code-review $skillPath
 | Claude Code | ✅ Full | Install to `~/.claude/skills/`; invoked via the Skill tool |
 | OpenCode | ✅ Full | Install skill to `~/.config/opencode/skills/`; optional `/speckit-code-review` command via `assets/opencode/speckit-code-review.md` |
 | Hermes Agent | ✅ Full | Install to `~/.hermes/skills/`; invoked via the `skill_view` tool |
+| Antigravity | ✅ Full | Install to `~/.gemini/config/skills/` or `.agents/skills/`; invoked as a skill (e.g. `/speckit-code-review`) |
 | Superpowers | ✅ Full | Invoked by speckit-auto skill |
 | GitHub Spec Kit | ✅ Full | Specs with pre-numbered FR-*/NFR-* requirements |
 | Superpowers Brainstorming | ✅ Full | Narrative specs; requires synthesis |

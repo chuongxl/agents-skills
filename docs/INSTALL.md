@@ -12,6 +12,8 @@ How to install the skills in this repository into each supported agent.
 | Claude Code (repo) | `.claude/skills/` | one repository |
 | OpenCode | `~/.config/opencode/skills/` | user-wide |
 | OpenCode (repo) | `.opencode/skills/` | one repository |
+| Antigravity (global) | `~/.gemini/config/skills/` | user-wide |
+| Antigravity (workspace) | `.agents/skills/` (or `.agent/skills/`) | one repository |
 
 ## 2. Copy the skills you want
 
@@ -56,6 +58,25 @@ For a repo-local command instead, copy to `.opencode/commands/<skill>.md`. OpenC
 `.md` command files at session start, so restart the session after copying. Then start a skill
 with `/speckit-auto`, `/speckit-code-review`, `/job-security-scan`, `/how`, or
 `/create-verification-skill`.
+
+### Antigravity
+
+Antigravity (the `agy` CLI / Antigravity IDE) discovers skills from
+`~/.gemini/config/skills/<name>/SKILL.md` (global) and from workspace
+`.agents/skills/` (also `.agent/`, `_agents/`, `_agent/`) while walking up to
+the git root. Copy a skill folder to the location you want:
+
+```bash
+# user-wide
+mkdir -p ~/.gemini/config/skills
+cp -r speckit-auto ~/.gemini/config/skills/
+
+# or workspace-local (shared with other .agents-compatible tools)
+mkdir -p .agents/skills
+cp -r speckit-auto .agents/skills/
+```
+
+Skills are picked up as slash commands (for example `/speckit-auto ...`).
 
 ## 3. Restart the agent session
 

@@ -34,7 +34,7 @@ instead — `how` explains runtime behavior, not motivation.
 
 ## Compatibility
 
-Runs on GitHub Copilot, Claude Code, and OpenCode. Uses each host's subagent-dispatch capability
+Runs on GitHub Copilot, Claude Code, OpenCode, and Antigravity. Uses each host's subagent-dispatch capability
 for parallel exploration and critique; on a host without one, falls back to direct single-pass
 exploration.
 
@@ -43,6 +43,7 @@ exploration.
 - GitHub Copilot: `.github/skills/` or `~/.agents/skills/`
 - Claude Code: `~/.claude/skills/`
 - OpenCode: `~/.config/opencode/skills/` or `.opencode/skills/`
+- Antigravity: `~/.gemini/config/skills/` (global) or `.agents/skills/` / `.agent/skills/` (workspace)
 
 For an OpenCode `/how` command, also copy `assets/opencode/how.md` to
 `~/.config/opencode/commands/` (or `.opencode/commands/`) and restart the session.

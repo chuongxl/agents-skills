@@ -37,7 +37,7 @@ implemented feature, without regenerating it from scratch each time.
 
 ## Compatibility
 
-Runs on GitHub Copilot, Claude Code, and OpenCode. Requires the target project to be
+Runs on GitHub Copilot, Claude Code, OpenCode, and Antigravity. Requires the target project to be
 buildable/runnable locally, plus whatever tooling the chosen harness needs (a browser for
 CDP-driven web apps, `tmux`/PTY for CLI/TUI, nothing extra for plain HTTP services).
 
@@ -46,6 +46,7 @@ CDP-driven web apps, `tmux`/PTY for CLI/TUI, nothing extra for plain HTTP servic
 - GitHub Copilot: `.github/skills/` or `~/.agents/skills/`
 - Claude Code: `~/.claude/skills/`
 - OpenCode: `~/.config/opencode/skills/` or `.opencode/skills/`
+- Antigravity: `~/.gemini/config/skills/` (global) or `.agents/skills/` / `.agent/skills/` (workspace)
 
 For an OpenCode `/create-verification-skill` command, also copy
 `assets/opencode/create-verification-skill.md` to `~/.config/opencode/commands/` (or

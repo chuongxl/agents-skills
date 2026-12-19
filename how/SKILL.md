@@ -1,7 +1,7 @@
 ---
 name: how
 description: "Use for \"how does X work\", code walkthroughs before changing something, and placement / ownership / layering questions (\"where should this live\", \"which package owns this\", \"is this the right layer\"). Explains subsystem architecture, runtime flow, onboarding mental models. Can critique architecture. Use why for motivation."
-compatibility: Runs on GitHub Copilot, Claude Code, and OpenCode. Uses each host's background-agent/subagent-dispatch capability (Copilot/Claude Code `task` tool, OpenCode equivalent) to explore in parallel; falls back to direct exploration in a single pass on hosts without subagent dispatch.
+compatibility: Runs on GitHub Copilot, Claude Code, OpenCode, and Antigravity. Uses each host's background-agent/subagent-dispatch capability (Copilot/Claude Code `task` tool, OpenCode/Antigravity equivalent) to explore in parallel; falls back to direct exploration in a single pass on hosts without subagent dispatch.
 license: MIT
 allowed-tools: bash glob grep view task
 metadata:

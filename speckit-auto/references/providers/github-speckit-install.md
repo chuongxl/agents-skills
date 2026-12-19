@@ -19,7 +19,7 @@ and continues the pipeline in the same turn. It never switches provider and neve
 3. **Sanity check**: `specify version` must print `1.4.0` (the pinned release). Command not found →
    PATH likely missing the tool dir; a different version → report both and stop. Never proceed with a
    broken or unexpected install.
-4. **Resolve the host key** (`copilot` / `claude` / `opencode` / `hermes`) from the run's fixed
+4. **Resolve the host key** (`copilot` / `claude` / `opencode` / `hermes` / `agy`) from the run's fixed
    host — see [../shared/host-adaptation.md](../shared/host-adaptation.md). Never guess, never ask.
 5. **Initialize into BOTH locations (mandatory success gate)** — run in the main checkout
    (`<repo-root>`) and then in `<worktree-path>`:

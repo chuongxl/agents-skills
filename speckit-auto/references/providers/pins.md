@@ -10,9 +10,9 @@ never resolve "the newest tag" themselves: a tag can be moved, a commit cannot. 
 
 - Spec Kit installs by commit: `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@0019fa14d12f45edabc2cc3176c9168a68bd0f97`, then `specify version` must report `1.4.0`.
 - Superpowers via a Copilot or Claude Code plugin marketplace cannot be pinned (the marketplace decides the
-  version); tell the user that at the install ask. The OpenCode and Hermes clone path verifies the commit.
+  version); tell the user that at the install ask. The OpenCode, Hermes, and Antigravity clone path verifies the commit.
 
-## Superpowers clone for OpenCode / Hermes Agent (pinned, verified, non-overwriting)
+## Superpowers clone for OpenCode / Hermes Agent / Antigravity (pinned, verified, non-overwriting)
 
 Used by `superpowers-install.md` and by `--integration` setup. Clone the pinned tag (never the default branch, never
 "the newest tag") into a fresh private temp directory (never a fixed `/tmp` path another local user could pre-create),
@@ -29,10 +29,11 @@ clash=""; for d in "$src"/skills/*/; do [ -e "<skills dir>/$(basename "$d")" ] &
 cp -R "$src"/skills/* <skills dir>/ && rm -rf "$src"
 ```
 
-`<skills dir>` is project-local by default: `.opencode/skills/` on OpenCode. Hermes Agent has only a global dir
-(`~/.hermes/skills/`, `/opt/data/skills/` inside the Docker container): say at the install ask that this affects every
-project. Exit 2 (name clash) → list the names and ask `Skip existing and install the rest` / `Stop`; never replace an
-existing skill directory. Report the installed tag and commit.
+`<skills dir>` is project-local by default: `.opencode/skills/` on OpenCode, or `.agents/skills/` on Antigravity
+(workspace-local, shared). Hermes Agent has only a global dir (`~/.hermes/skills/`, `/opt/data/skills/` inside the
+Docker container); Antigravity also supports a global dir at `~/.gemini/config/skills/`. When installing to a global
+dir, say at the install ask that this affects every project. Exit 2 (name clash) → list the names and ask
+`Skip existing and install the rest` / `Stop`; never replace an existing skill directory. Report the installed tag and commit.
 
 ## Bumping (a deliberate, reviewed change — never at run time)
 
