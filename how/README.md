@@ -44,6 +44,9 @@ exploration.
 - Claude Code: `~/.claude/skills/`
 - OpenCode: `~/.config/opencode/skills/` or `.opencode/skills/`
 
+For an OpenCode `/how` command, also copy `assets/opencode/how.md` to
+`~/.config/opencode/commands/` (or `.opencode/commands/`) and restart the session.
+
 ## References
 
 - [Explorer prompt](references/explorer-prompt.md) — base prompt for parallel exploration angles

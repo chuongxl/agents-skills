@@ -293,7 +293,7 @@ secret-allowlist-paths:
 | GitHub Copilot CLI | ✅ Yes | Skill auto-discovered from `~/.agents/skills/` |
 | Claude Code | ✅ Yes | Register SKILL.md as `.claude/commands/job-security-scan.md` |
 | Local Usage | ✅ Yes | Direct bash invocation via `scripts/run-scan.sh` |
-| OpenCode | ✅ Yes | Place SKILL.md in `.opencode/instructions/job-security-scan.md` |
+| OpenCode | ✅ Yes | Install skill to `~/.config/opencode/skills/` (or `.opencode/skills/`); optional `/job-security-scan` command via `assets/opencode/job-security-scan.md` |
 | GitHub Actions | ✅ Yes | Copy to `.github/skills/` and invoke from workflow |
 | GitLab CI | ✅ Yes | Requires bash, git, Python 3.8+ (no agent framework needed) |
 

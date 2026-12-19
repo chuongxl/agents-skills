@@ -108,6 +108,7 @@ cp -r speckit-code-review ~/.claude/skills/
 
 # OpenCode
 cp -r speckit-code-review ~/.config/opencode/skills/
+cp speckit-code-review/assets/opencode/speckit-code-review.md ~/.config/opencode/commands/speckit-code-review.md
 
 # Hermes Agent
 cp -r speckit-code-review ~/.hermes/skills/
@@ -312,7 +313,7 @@ Copy-Item -Recurse speckit-code-review $skillPath
 |----------|---------|-------|
 | GitHub Copilot CLI | ✅ Full | Auto-discovered from `~/.agents/skills/` |
 | Claude Code | ✅ Full | Install to `~/.claude/skills/`; invoked via the Skill tool |
-| OpenCode | ✅ Full | Install to `~/.config/opencode/skills/`; invoked via the skill tool |
+| OpenCode | ✅ Full | Install skill to `~/.config/opencode/skills/`; optional `/speckit-code-review` command via `assets/opencode/speckit-code-review.md` |
 | Hermes Agent | ✅ Full | Install to `~/.hermes/skills/`; invoked via the `skill_view` tool |
 | Superpowers | ✅ Full | Invoked by speckit-auto skill |
 | GitHub Spec Kit | ✅ Full | Specs with pre-numbered FR-*/NFR-* requirements |

@@ -47,6 +47,10 @@ CDP-driven web apps, `tmux`/PTY for CLI/TUI, nothing extra for plain HTTP servic
 - Claude Code: `~/.claude/skills/`
 - OpenCode: `~/.config/opencode/skills/` or `.opencode/skills/`
 
+For an OpenCode `/create-verification-skill` command, also copy
+`assets/opencode/create-verification-skill.md` to `~/.config/opencode/commands/` (or
+`.opencode/commands/`) and restart the session.
+
 ## References
 
 - [Feature map example](references/feature-map-example/README.md) — the shape every generated
