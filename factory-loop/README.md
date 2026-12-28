@@ -37,11 +37,13 @@ Needs a connected Jira MCP server and authenticated `gh` CLI; the agent fleet is
      on tickets carrying the readiness label, then remove it; leave it when a product decision is
      needed or the label looks stale.
    - **PR triage** — run `scripts/triage-prs.sh <owner/repo>`, which prints one JSON line per open
-     PR with head SHA, latest review verdict, follow comment, and last `@agent fix` mention. Report
-     ready PRs, wait on followed PRs, route `CHANGES` to a named agent when configured, otherwise
-     fix them directly in self mode using `speckit-auto --pr-fix`, review unreviewed PRs after 1h
-     with `speckit-code-review` and the `<!-- factory-loop-review sha=<sha7> -->` marker, and take
-     over stuck fixes after 2.5h in agent mode.
+     PR with head SHA/time, base/stacked/mergeable/draft state, latest review verdict (with stale
+     flag), follow comment, and last `@agent fix` mention. Report ready PRs, flag conflicting or
+     stacked-base PRs as blocked, wait on followed or pending reviews, route `CHANGES` to a named
+     agent when configured, otherwise fix them directly in self mode using `speckit-auto --pr-fix`,
+     review unreviewed PRs after 1h with `speckit-code-review` and the
+     `<!-- factory-loop-review sha=<sha7> -->` marker, and take over stuck fixes after 2.5h in
+     agent mode.
    - **Stuck tickets** — list In Progress tickets with no update for 12h (configurable) without
      changing their status.
    - **After a merge** — check merged PRs linked to Jira tickets against acceptance criteria and
@@ -102,6 +104,7 @@ Arguments override the setup questions:
 | `jira_project` | required, project key |
 | `agents` | optional comma-separated `agentops-client` names; empty = self mode |
 | `assign_labels` | optional, e.g. `yolo,{agent}` |
+| `assignee` | optional Jira account id or email set on assignment in agent mode |
 | `review_markers` | AgentOps markers + `factory-loop-review` |
 | `readiness_label` | `agent-needs-info` (`none` disables) |
 | `todo_status` / `in_progress_status` / `done_status` | `To Do` / `In Progress` / `Done` |
