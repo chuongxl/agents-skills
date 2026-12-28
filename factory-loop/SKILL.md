@@ -1,7 +1,7 @@
 ---
 name: factory-loop
 description: Run the software-factory operator loop for any GitHub repository and Jira project. Watches Jira and GitHub PRs, answers readiness blocks, triages PRs and takes over missing reviews or stuck fixes, flags stuck In Progress tickets, checks tickets after merge, and implements or assigns the next ticket under the open-PR limit. Assigns work to `agentops-client` agents when the user supplies names, otherwise implements tickets and fixes PRs itself. Use when the user says "factory loop", "run the factory", "operate the agents", or invokes /factory-loop.
-compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Requires bash, jq, the gh CLI, and a connected Jira MCP server; GitHub access uses gh auth login or GH_TOKEN/GITHUB_TOKEN. Optional: speckit-auto (--pr-fix takeover) and speckit-code-review (spec-aware review)."
+compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Requires bash, jq, the gh CLI, a connected Jira MCP server, and the companion skills speckit-auto, speckit-code-review, how, and create-verification-skill. Optional: ticketpilot.dev hosted agentops-client agent fleet. GitHub access uses gh auth login or GH_TOKEN/GITHUB_TOKEN."
 license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
 metadata:
@@ -51,11 +51,14 @@ Before the loop, do this access and context setup:
    `README*`, CI workflows, package manifests) from a local checkout or worktree, or via `gh` if
    none exists. Record its documented setup, check, test, and worktree commands. If they are
    missing and a fix or review will need them, ask the user. Never hardcode a stack command.
-4. **Agent fleet.** Ask the user for the list of `agentops-client` names to assign work to. If
+4. **Companion skills.** Confirm `speckit-auto`, `speckit-code-review`, `how`, and
+   `create-verification-skill` are installed; if any is missing, tell the user to install it
+   before continuing. `ticketpilot.dev` is an optional integration for the hosted agent fleet.
+5. **Agent fleet.** Ask the user for the list of `agentops-client` names to assign work to. If
    they provide names, run in **agent mode**: assign tickets and `@agent fix` mentions go to
    those agents. If they provide none, run in **self mode**: skip agent assignment, and implement
    tickets and PR fixes yourself (see passes 1 and 2/3).
-5. **First-run confirmation.** Before the first pass, restate the resolved inputs (including
+6. **First-run confirmation.** Before the first pass, restate the resolved inputs (including
    agent mode or self mode) and the five tasks, and wait for the user's go. Later loop passes
    need no new confirmation. Never merge a PR. Before any write (comment, label, transition,
    push), verify current state with `gh` and Jira reads; writes are visible to the team.
@@ -96,17 +99,17 @@ Per PR, using the latest agent review:
 - **FAILED** (for example `spawn claude ENOENT`): the agent environment is broken, not the PR.
   Report the error and agent to the user once and treat the PR as having no review.
 - **No review** after 1h from the head commit, or **FAILED**: review it yourself the way an agent
-  does. Use `speckit-code-review` when that skill is installed and a spec exists; otherwise do a
-  direct diff review. Post the result as a PR comment starting with
+  does. Use `speckit-code-review` (spec-aware when a spec exists; direct diff review otherwise).
+  Post the result as a PR comment starting with
   `<!-- factory-loop-review sha=<head sha7> -->` (not the agents' marker, so their dedup is
   untouched) and use the same verdict wording: `No blocking issues` or `Changes requested`. A PR
   with merge conflicts or a stacked base other than the repo's default branch is blocked by that
   alone: say so in a short review and re-review after the rebase.
 - **Fix stuck**: in self mode, immediately for a `CHANGES` review; in agent mode, after 2.5h
-  with no new commit following a `CHANGES` review or an `@agent fix` mention. If `speckit-auto`
-  is installed, use `speckit-auto --pr-fix` in a `.worktrees/` worktree (or the repo's documented
-  worktree convention). Otherwise fix directly in a worktree. Merge the latest default branch
-  first and run the repo's documented checks before pushing.
+  with no new commit following a `CHANGES` review or an `@agent fix` mention. Use
+  `speckit-auto --pr-fix` in a `.worktrees/` worktree (or the repo's documented worktree
+  convention); if its pipeline does not fit the repo, fix directly in a worktree. Merge the
+  latest default branch first and run the repo's documented checks before pushing.
 
 Do not use more than 5 PR reviews per pass unless the user approves a bigger batch.
 
@@ -134,9 +137,10 @@ ones.
   (`assign_labels`, plus assignee if configured) and move the ticket to `in_progress_status`.
   Agents that poll `in_progress_status` pick it up from there.
 - **Self mode** (no `agents`): do not add agent labels or mentions. Move the ticket to
-  `in_progress_status`, implement it yourself following the repo's documented conventions, run
-  its checks, and open a PR linking the ticket. Use `speckit-auto` when installed and its
-  pipeline fits the repo; otherwise implement directly in a worktree.
+  `in_progress_status`, implement it yourself with `speckit-auto` when its pipeline fits the
+  repo (otherwise directly in a worktree following the repo's documented conventions), verify
+  with the project verification skill from `create-verification-skill`, run the repo's checks,
+  and open a PR linking the ticket. Use `how` when you need to understand unfamiliar code.
 
 ## Report format
 

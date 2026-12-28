@@ -94,7 +94,7 @@ mid-run.
 | `speckit-auto` | `speckit-code-review`, `create-verification-skill` (conditional — only needed if Stage 05 verification is opted into) |
 | `speckit-code-review` | — |
 | `job-security-scan` | — |
-| `factory-loop` | — (optional: `speckit-auto` for PR-fix takeover, `speckit-code-review` for spec-aware review) |
+| `factory-loop` | `speckit-auto`, `speckit-code-review`, `how`, `create-verification-skill` (optional: ticketpilot.dev agent fleet) |
 
 For `speckit-auto` you effectively want the speckit-related skills installed
 together — `speckit-code-review` and `speckit-auto` unconditionally,
@@ -131,8 +131,10 @@ to use the `speckit-auto` skill. `speckit-auto` auto-detects the host at runtime
 
 ### `factory-loop`
 
-Needs `bash`, `jq`, `git`, the `gh` CLI, and a connected Jira MCP server. Authenticate GitHub
-with `gh auth login` or by exporting `GH_TOKEN`/`GITHUB_TOKEN` in the agent's shell; connect and
+Needs `bash`, `jq`, `git`, the `gh` CLI, a connected Jira MCP server, and the companion skills
+`speckit-auto`, `speckit-code-review`, `how`, and `create-verification-skill`. Optional:
+ticketpilot.dev for the hosted `agentops-client` agent fleet. Authenticate GitHub with
+`gh auth login` or by exporting `GH_TOKEN`/`GITHUB_TOKEN` in the agent's shell; connect and
 authenticate Jira through the runtime's MCP configuration. The skill asks for the target GitHub
 repo, Jira project, and `agentops-client` names on setup, then detects the target repo's own
 stack from its docs and CI files. If no agent names are given, it runs in self mode and

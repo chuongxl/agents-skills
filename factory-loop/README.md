@@ -3,14 +3,12 @@
 ## Overview
 
 **factory-loop** runs the software-factory operator loop for any GitHub repository and Jira
-project. It is not tied to a fixed repository, agent fleet, or tech stack: setup asks for the
-GitHub repo, Jira project, and the list of `agentops-client` names, verifies GitHub CLI and Jira
-MCP access, reads the target repository's own guidance, then runs the loop against that
-configuration.
+project. Setup asks for the repo, Jira project, and list of `agentops-client` names, verifies
+GitHub CLI and Jira MCP access, and detects the target repo's stack from its own docs and CI.
 
-When the user provides `agentops-client` names, work is assigned to those agents. When they
-provide none, the loop runs in self mode: it skips agent assignment and implements tickets and
-fixes PRs itself. It never merges a PR and never stores credentials.
+With `agentops-client` names it assigns work to those agents. Without names it runs in self
+mode: it skips agent assignment and implements tickets and fixes PRs itself. It never merges a
+PR or stores credentials.
 
 ## When to Use
 
@@ -21,8 +19,7 @@ Use when the user says "factory loop", "run the factory", "operate the agents", 
 - An agent fleet polls Jira labels/statuses and needs an operator to triage PRs.
 - A repo has stale In Progress tickets or unaddressed reviews that need a recurring pass.
 
-The target project needs a connected Jira MCP server and authenticated `gh` CLI. An agent fleet
-is optional; without `agentops-client` names, the skill works on tickets and PR fixes itself.
+Needs a connected Jira MCP server and authenticated `gh` CLI; the agent fleet is optional.
 
 ## How It Works
 
@@ -36,33 +33,33 @@ is optional; without `agentops-client` names, the skill works on tickets and PR 
 2. **First-run confirmation.** Restate the resolved inputs and the passes, then wait for the
    user's go. Later loop passes need no new confirmation.
 3. **Passes, in order:**
-   - **Readiness blocks** — answer questions on tickets carrying the readiness label, then remove
-     it; leave it when a product decision is needed or the label looks stale.
+   - **Readiness blocks** — use `how` to understand the referenced subsystem, answer questions
+     on tickets carrying the readiness label, then remove it; leave it when a product decision is
+     needed or the label looks stale.
    - **PR triage** — run `scripts/triage-prs.sh <owner/repo>`, which prints one JSON line per open
      PR with head SHA, latest review verdict, follow comment, and last `@agent fix` mention. Report
      ready PRs, wait on followed PRs, route `CHANGES` to a named agent when configured, otherwise
-     fix them directly in self mode, review unreviewed PRs after 1h with the
-     `<!-- factory-loop-review sha=<sha7> -->` marker, and take over stuck fixes after 2.5h in
-     agent mode.
+     fix them directly in self mode using `speckit-auto --pr-fix`, review unreviewed PRs after 1h
+     with `speckit-code-review` and the `<!-- factory-loop-review sha=<sha7> -->` marker, and take
+     over stuck fixes after 2.5h in agent mode.
    - **Stuck tickets** — list In Progress tickets with no update for 12h (configurable) without
      changing their status.
    - **After a merge** — check merged PRs linked to Jira tickets against acceptance criteria and
      move fully covered tickets to Done.
    - **Implement or assign tickets** — last, and only while open PRs are within the limit. In
      agent mode it applies configured labels/assignee and moves the next To Do ticket to In
-     Progress; in self mode it implements the ticket itself and opens a PR.
+     Progress; in self mode it implements the ticket with `speckit-auto`, verifies it using the
+     verification skill from `create-verification-skill`, and opens a PR.
 
 ## Features
 
 - Works with any GitHub repository, Jira project, and tech stack.
-- Agent mode routes tickets and PR fixes to the supplied `agentops-client` names; self mode
-  implements tickets and fixes PRs directly when no names are given.
-- Configurable workflow statuses, readiness label, review markers, and agent labels.
+- Agent mode or self mode; configurable statuses, readiness label, review markers, and labels.
 - Runtime-neutral: uses the host's shell and Jira MCP tools.
 - Safe by default: no merges, no credential persistence, confirmation before the first pass, and
   at most five PR reviews per pass unless the user approves more.
-- Optional helpers: `speckit-code-review` for spec-aware reviews and `speckit-auto --pr-fix` for
-  PR takeover when installed; otherwise it performs a direct diff review or worktree fix.
+- Built on `speckit-auto`, `speckit-code-review`, `how`, and `create-verification-skill`;
+  optional integration with ticketpilot.dev for the hosted agent fleet.
 
 ## Installation
 
@@ -75,11 +72,25 @@ is optional; without `agentops-client` names, the skill works on tickets and PR 
 For an OpenCode `/factory-loop` command, copy `assets/opencode/factory-loop.md` to
 `~/.config/opencode/commands/` (or `.opencode/commands/`) and restart the session.
 
+## Dependencies
+
+Install `factory-loop` together with these required companion skills:
+
+| Skill | Used for |
+| --- | --- |
+| `speckit-auto` | Ticket implementation and `--pr-fix` takeovers |
+| `speckit-code-review` | Reviewing unreviewed PRs and spec-aware verdicts |
+| `how` | Understanding architecture and runtime flow before answering, reviewing, or changing code |
+| `create-verification-skill` | Project-local verification skill for checking a change before pushing |
+
+`ticketpilot.dev` is optional and provides the hosted `agentops-client` agent fleet. With names
+from it, agent mode routes assignments and PR fixes there; otherwise self mode runs locally.
+
 ## Compatibility
 
-Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Requires `bash`,
-`jq`, the `gh` CLI, Git, and a connected Jira MCP server. GitHub access uses `gh auth login` or a
-`GH_TOKEN`/`GITHUB_TOKEN` environment variable.
+Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Needs `bash`, `jq`,
+`git`, `gh`, and a connected Jira MCP server (see Dependencies), with GitHub access via
+`gh auth login` or `GH_TOKEN`/`GITHUB_TOKEN`.
 
 ## Configuration
 
@@ -104,15 +115,13 @@ Arguments override the setup questions:
 /factory-loop repo=acme/app jira_project=APP interval=20m
 ```
 
-With no `agents` supplied, that runs in self mode and implements tickets/fixes PRs directly.
-
 ```text
 Run the factory loop for octo-org/billing with Jira project BILL. Use agentops-client agents
 `agent-1,agent-2`, assign labels `yolo,{agent}`, and check every 15 minutes.
 ```
 
-If the runtime has no loop or schedule feature, the skill runs one pass and says so. Run the
-triage parser self-test with `bash scripts/test-triage-prs.sh`.
+Without a runtime loop/schedule feature, the skill runs one pass and says so. Run the triage
+parser self-test with `bash scripts/test-triage-prs.sh`.
 
 ## Troubleshooting
 
@@ -124,6 +133,3 @@ triage parser self-test with `bash scripts/test-triage-prs.sh`.
   `jq` is installed.
 - **No agents configured** — expected self mode: agent assignment/mentions are skipped and the
   skill implements tickets and fixes PRs itself.
-
-This skill is self-contained; `speckit-auto` and `speckit-code-review` are optional helpers, not
-required dependencies.
