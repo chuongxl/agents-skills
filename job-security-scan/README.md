@@ -446,8 +446,18 @@ bash job-security-scan/scripts/run-scan.sh  # Re-downloads DB
 apply the verdicts, queue again, and use `--repo NAME` to finish one repository at a time. The pending count
 in the summary is the work left; pending findings are not clean.
 
+### DefectDojo import
+
+`scripts/import-defectdojo.py` accepts legacy v2 reports with inline findings and
+current v3 run folders with an index and integrity-checked finding shards. Dry
+runs need no URL. Before uploading, pass the authorized production instance
+explicitly with `--url https://...`; the importer has no localhost default.
+See [references/defectdojo.md](references/defectdojo.md) for setup and import options.
+
 ## Version History
 
+- **v4.1.0** — DefectDojo import (`scripts/import-defectdojo.py`) reads legacy v2 reports and current v3 run
+  folders; uploads require an explicit DefectDojo URL.
 - **v4.0.1** — Version metadata update.
 - **v4.0.0** — Removed the dedicated worm detector, host mode, and its report section.
 

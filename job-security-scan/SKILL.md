@@ -19,9 +19,9 @@ compatibility: >
 license: MIT
 metadata:
   author: one-om-ddm-team
-  version: "4.0.1"
+  version: "4.1.0"
   config-file: assets/repository.md
-allowed-tools: bash glob grep view create edit
+allowed-tools: bash glob grep view create edit ask_user
 ---
 
 # Job Security Scan
@@ -30,7 +30,8 @@ Generic, config-driven security scanner for any multi-repo workspace.
 
 > **Report only.** This skill finds and reports problems; it never fixes them. Never modify, patch, upgrade,
 > delete or commit anything in a scanned repo, and never offer, ask or attempt to fix findings. Remediation
-> appears only as guidance text in the report (`references/remediation.md`). End after presenting the report.
+> appears only as guidance text in the report (`references/remediation.md`). End after presenting the report and
+> asking whether the user wants to import it into DefectDojo.
 
 ## Modes
 
@@ -367,10 +368,27 @@ The scanner reads untrusted repositories, so it is built not to be an attack pat
 3. Reply with a short summary: the per-repo status table, the changes since the last run, the confirmed
    Critical and High findings as `file:line` with their rule, how many need validation, were dismissed or are
    still pending, any deep-audit findings (`file:line`, severity) and leads, and the paths of the report files.
-4. Stop there. Do not offer, propose or ask to fix anything, and do not edit any scanned file — the
-   remediation guidance in the report is for the reader.
+4. Stop after presenting the report and asking the optional DefectDojo question below. Do not offer, propose or ask
+   to fix anything, and do not edit any scanned file — the remediation guidance in the report is for the reader.
 
 Secrets: never print secret values or the code line of a secret finding, only `file:line` and the rule.
+
+## DefectDojo export
+
+After presenting each completed scan, ask whether the user wants to import its
+report into DefectDojo. If they agree, ask for the exact DefectDojo base URL
+before uploading. A direct upload request counts as consent, but still requires
+the URL. Never assume localhost, `DEFECTDOJO_URL`, or a guessed address. Do not
+upload until both consent and the URL are explicit.
+
+If the user declines, stop. Otherwise use `scripts/import-defectdojo.py` with
+the supplied URL; see [references/defectdojo.md](references/defectdojo.md) for
+dry-run, authentication and upload commands. Import is opt-in and never part of
+the scan itself. Recover full scanner metadata from adjacent JSON by default;
+use `--update-existing` when repairing older imports. Include redacted
+non-secret excerpts only with explicit user approval via `--include-code`.
+Preserve verification status; never upload raw secret output or automatically
+close absent findings.
 
 ## CI Integration
 
