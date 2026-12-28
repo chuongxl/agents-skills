@@ -88,6 +88,32 @@ def validate(doc):
     run = doc["run"]
     if not isinstance(run, dict) or run.get("profile") not in PROFILES:
         err("run.profile must be one of %s" % ", ".join(PROFILES))
+    dast = run.get("dast")
+    if dast is not None:
+        if not isinstance(dast, dict):
+            err("run.dast must be an object")
+        else:
+            for repo, row in dast.items():
+                where = "run.dast[%r]" % repo
+                if not isinstance(row, dict):
+                    err("%s: must be an object" % where)
+                    continue
+                required = ("mode", "service", "port", "duration_seconds", "urls_crawled", "auth_used", "status")
+                for key in required:
+                    if key not in row:
+                        err("%s: missing '%s'" % (where, key))
+                allowed = set(required) | {"reason", "artifact"}
+                extra = [k for k in row if k not in allowed]
+                if extra:
+                    err("%s: unknown key(s): %s" % (where, ", ".join(sorted(extra))))
+                for key in ("mode", "service", "status", "reason", "artifact"):
+                    if key in row and row[key] is not None and not isinstance(row[key], str):
+                        err("%s.%s: must be a string" % (where, key))
+                for key in ("port", "duration_seconds", "urls_crawled"):
+                    if key in row and (not isinstance(row[key], int) or row[key] < 0):
+                        err("%s.%s: must be a non-negative integer" % (where, key))
+                if "auth_used" in row and not isinstance(row["auth_used"], bool):
+                    err("%s.auth_used: must be a boolean" % where)
     findings = doc["findings"]
     if not isinstance(findings, list):
         return errors + ["findings must be a list"]
@@ -112,8 +138,15 @@ def validate(doc):
             err("%s: severity must be one of %s" % (where, ", ".join(SEVERITIES)))
         if f.get("change") not in CHANGES:
             err("%s: change must be one of %s" % (where, ", ".join(CHANGES)))
-        if f.get("line") is not None and (not isinstance(f["line"], int) or f["line"] < 1):
-            err("%s: line must be a positive integer or null" % where)
+        if f.get("line") is not None:
+            if not isinstance(f["line"], int):
+                err("%s: line must be an integer or null" % where)
+            elif f["line"] < 0:
+                err("%s: line must be 0 or greater" % where)
+            elif f["line"] == 0 and f.get("type") != "dast":
+                err("%s: line 0 is only valid for dast findings" % where)
+            elif f["line"] < 1 and f.get("type") != "dast":
+                err("%s: line must be a positive integer or null" % where)
         if f.get("type") == "secret" and f.get("code"):
             err("%s: a secret finding must not carry a code excerpt" % where)
         for e in validate_verdict(f.get("verdict"), f.get("verified_severity"), f.get("verdict_detail"), where):

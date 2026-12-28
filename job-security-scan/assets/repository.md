@@ -26,11 +26,22 @@ ci-branches:
 #   active         — true = include in scan; false = skip (not yet designed)
 #   has-dockerfile — true = run Hadolint on Dockerfile
 #   semgrep-extra  — additional Semgrep rulesets beyond the detected languages (optional)
+#   dast           — optional local Docker target for OWASP ZAP; requires JOB_SECURITY_SCAN_DAST=1
 repos:
   - name: your-backend
     active: true
     has-dockerfile: false
     semgrep-extra: []
+    # dast:
+    #   compose-file: docker-compose.dast.yml
+    #   service: app
+    #   port: 3000
+    #   health-path: /health
+    #   openapi: openapi.yaml
+    #   timeout-minutes: 10
+    #   exclude-paths:
+    #     - /logout
+    #     - /admin/reset
 
   - name: your-frontend
     active: true
@@ -94,3 +105,25 @@ All repos additionally get: `p/owasp-top-ten`, `p/secrets`
 
 The deprecated `stack:` field, if still present, adds its rulesets
 (typescript, nodejs, nestjs, nextjs) on top of the detected ones.
+
+## How to configure local DAST
+
+Add `dast:` under a repo, then set `JOB_SECURITY_SCAN_DAST=1` when you intend to run its code. Docker is
+required. Compose targets require Docker Compose 2.24.4 or newer.
+
+`compose-file` and `openapi` are repo-relative paths and cannot escape the repo. `service` is required with
+Compose. Without `compose-file`, the scanner builds the root `Dockerfile`. `port` is the container port.
+`health-path` defaults to `/`; `timeout-minutes` defaults to 5 for passive scans and 20 for active scans.
+
+The `standard` profile runs a passive ZAP baseline scan. `deep` sends active attack payloads and may change
+local application data. Use disposable fixtures. `quick --scanner all` skips DAST, while an explicit
+`--scanner dast` still runs.
+
+The target gets no host ports, other runtime networks, or egress. Docker image builds use normal build
+networking. The runner cleans up containers, Compose volumes, and its internal network on exit. Supply optional
+header auth only through `JOB_SECURITY_SCAN_DAST_AUTH_HEADER` and `JOB_SECURITY_SCAN_DAST_AUTH_VALUE`; never
+put it in this file. The value is redacted from saved logs and reports.
+
+Remote targets, form login, the ZAP Automation Framework, and Nuclei are not supported. Any missing opt-in,
+Docker/Compose problem, rejected config, readiness failure, interruption, or scanner error is reported as
+"NOT scanned", not clean.

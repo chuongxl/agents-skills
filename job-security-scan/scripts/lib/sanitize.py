@@ -26,7 +26,7 @@ _REDACTIONS = [
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "AKIA***"),
     (re.compile(r"(_authToken|_auth|_password)\s*=\s*\S+"), r"\1=***"),
     (re.compile(r"(?i)((?:secret|token|passw(?:or)?d|api[_-]?key|access[_-]?key|credential)[\w.-]{0,30}\s*[=:]\s*)"
-                r"[\"']?[^\s\"',;]{8,}"), r"\1***"),
+                r"(?:Bearer\s+)?[\"']?[^\s\"',;]{8,}"), r"\1***"),
     (re.compile(r"([=:]\s*[\"']?)[A-Za-z0-9+/=_-]{32,}"), r"\1***"),
     (re.compile(r"[A-Za-z0-9+/=_-]{40,}"), "***"),
 ]

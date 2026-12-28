@@ -96,6 +96,12 @@
           "additionalProperties": {
             "type": "object"
           }
+        },
+        "dast": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/dast_row"
+          }
         }
       }
     },
@@ -254,7 +260,8 @@
             "enum": [
               "red",
               "yellow",
-              "green"
+              "green",
+              "incomplete"
             ]
           },
           "counts": {
@@ -407,7 +414,7 @@
             "integer",
             "null"
           ],
-          "minimum": 1
+          "minimum": 0
         },
         "verdict": {
           "enum": [
@@ -462,9 +469,82 @@
               "type": "string"
             }
           }
+        },
+        "http": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "method",
+            "path",
+            "param",
+            "cwe",
+            "wasc",
+            "instance_count"
+          ],
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "param": {
+              "type": "string"
+            },
+            "cwe": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "wasc": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "instance_count": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "dast"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "line": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "line": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ]
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -732,6 +812,12 @@
               "additionalProperties": {
                 "type": "object"
               }
+            },
+            "dast": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/dast_row"
+              }
             }
           }
         },
@@ -791,6 +877,51 @@
                 "additionalProperties": {
                   "type": "integer"
                 }
+              },
+              "dast_row": {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "service",
+                  "port",
+                  "duration_seconds",
+                  "urls_crawled",
+                  "auth_used",
+                  "status"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string"
+                  },
+                  "service": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "duration_seconds": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "urls_crawled": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "auth_used": {
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "artifact": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
               },
               "needs_validation": {
                 "type": "array",
@@ -890,7 +1021,8 @@
                 "enum": [
                   "red",
                   "yellow",
-                  "green"
+                  "green",
+                  "incomplete"
                 ]
               },
               "counts": {
