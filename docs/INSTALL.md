@@ -134,8 +134,9 @@ to use the `speckit-auto` skill. `speckit-auto` auto-detects the host at runtime
 Needs `bash`, `jq`, `git`, the `gh` CLI, and a connected Jira MCP server. Authenticate GitHub
 with `gh auth login` or by exporting `GH_TOKEN`/`GITHUB_TOKEN` in the agent's shell; connect and
 authenticate Jira through the runtime's MCP configuration. The skill asks for the target GitHub
-repo, Jira project, and optional agent conventions on setup, then detects the target repo's own
-stack from its docs and CI files.
+repo, Jira project, and `agentops-client` names on setup, then detects the target repo's own
+stack from its docs and CI files. If no agent names are given, it runs in self mode and
+implements tickets and PR fixes directly.
 
 ## Keeping Installs Consistent
 

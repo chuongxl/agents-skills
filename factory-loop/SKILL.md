@@ -1,6 +1,6 @@
 ---
 name: factory-loop
-description: Run the software-factory operator loop for any GitHub repository and Jira project. Watches Jira and GitHub PRs, answers readiness blocks, triages PRs and takes over missing reviews or stuck fixes, flags stuck In Progress tickets, checks tickets after merge, and assigns the next ticket under the open-PR limit. Use when the user says "factory loop", "run the factory", "operate the agents", or invokes /factory-loop.
+description: Run the software-factory operator loop for any GitHub repository and Jira project. Watches Jira and GitHub PRs, answers readiness blocks, triages PRs and takes over missing reviews or stuck fixes, flags stuck In Progress tickets, checks tickets after merge, and implements or assigns the next ticket under the open-PR limit. Assigns work to `agentops-client` agents when the user supplies names, otherwise implements tickets and fixes PRs itself. Use when the user says "factory loop", "run the factory", "operate the agents", or invokes /factory-loop.
 compatibility: "Runs on GitHub Copilot, Claude Code, OpenCode, Hermes Agent, and Antigravity. Requires bash, jq, the gh CLI, and a connected Jira MCP server; GitHub access uses gh auth login or GH_TOKEN/GITHUB_TOKEN. Optional: speckit-auto (--pr-fix takeover) and speckit-code-review (spec-aware review)."
 license: MIT
 allowed-tools: bash glob grep view create edit skill ask_user
@@ -26,7 +26,7 @@ Arguments override any values the user gives in conversation.
 | --- | --- |
 | `repo` | required — GitHub `owner/name` |
 | `jira_project` | required — Jira project key |
-| `agents` | optional — comma-separated agent names/handles for mentions and assignment |
+| `agents` | optional — comma-separated `agentops-client` names for mentions and assignment; empty = self mode |
 | `assign_labels` | optional — labels added when assigning, e.g. `yolo,{agent}` (substitute `{agent}` per agent) |
 | `review_markers` | optional regex for agent review comments; default matches AgentOps markers and `factory-loop-review` |
 | `readiness_label` | `agent-needs-info`; set `none` to skip readiness blocks |
@@ -51,10 +51,14 @@ Before the loop, do this access and context setup:
    `README*`, CI workflows, package manifests) from a local checkout or worktree, or via `gh` if
    none exists. Record its documented setup, check, test, and worktree commands. If they are
    missing and a fix or review will need them, ask the user. Never hardcode a stack command.
-4. **First-run confirmation.** Before the first pass, restate the resolved inputs and the five
-   tasks, and wait for the user's go. Later loop passes need no new confirmation. Never merge a
-   PR. Before any write (comment, label, transition, push), verify current state with `gh` and
-   Jira reads; writes are visible to the team.
+4. **Agent fleet.** Ask the user for the list of `agentops-client` names to assign work to. If
+   they provide names, run in **agent mode**: assign tickets and `@agent fix` mentions go to
+   those agents. If they provide none, run in **self mode**: skip agent assignment, and implement
+   tickets and PR fixes yourself (see passes 1 and 2/3).
+5. **First-run confirmation.** Before the first pass, restate the resolved inputs (including
+   agent mode or self mode) and the five tasks, and wait for the user's go. Later loop passes
+   need no new confirmation. Never merge a PR. Before any write (comment, label, transition,
+   push), verify current state with `gh` and Jira reads; writes are visible to the team.
 
 ## Pass order
 
@@ -85,11 +89,10 @@ Vercel preview limits), not code.
 Per PR, using the latest agent review:
 
 - **OK** (`No blocking issues`): tell the user it is ready to review and merge.
-- **CHANGES**: if a follow comment says an agent is following this PR, wait. Otherwise, when
-  `agents` is configured, comment
-  `@<agent> fix the issues in the comment <review comment url>` from the owner account, choosing
-  an agent with a free slot (max 2 active tickets each). With no agent fleet configured, do not
-  invent a mention — ask the user or take over after the fix timeout.
+- **CHANGES**: if a follow comment says an agent is following this PR, wait. Otherwise, in agent
+  mode comment `@<agent> fix the issues in the comment <review comment url>` from the owner
+  account, choosing an agent with a free slot (max 2 active tickets each). In self mode there is
+  no agent to mention or wait for — fix the PR yourself now (see **Fix stuck**).
 - **FAILED** (for example `spawn claude ENOENT`): the agent environment is broken, not the PR.
   Report the error and agent to the user once and treat the PR as having no review.
 - **No review** after 1h from the head commit, or **FAILED**: review it yourself the way an agent
@@ -99,11 +102,11 @@ Per PR, using the latest agent review:
   untouched) and use the same verdict wording: `No blocking issues` or `Changes requested`. A PR
   with merge conflicts or a stacked base other than the repo's default branch is blocked by that
   alone: say so in a short review and re-review after the rebase.
-- **Fix stuck**: after 2.5h with no new commit following a `CHANGES` review or an `@agent fix`
-  mention, fix it yourself. If `speckit-auto` is installed, use `speckit-auto --pr-fix` in a
-  `.worktrees/` worktree (or the repo's documented worktree convention). Otherwise fix directly
-  in a worktree. Merge the latest default branch first and run the repo's documented checks
-  before pushing.
+- **Fix stuck**: in self mode, immediately for a `CHANGES` review; in agent mode, after 2.5h
+  with no new commit following a `CHANGES` review or an `@agent fix` mention. If `speckit-auto`
+  is installed, use `speckit-auto --pr-fix` in a `.worktrees/` worktree (or the repo's documented
+  worktree convention). Otherwise fix directly in a worktree. Merge the latest default branch
+  first and run the repo's documented checks before pushing.
 
 Do not use more than 5 PR reviews per pass unless the user approves a bigger batch.
 
@@ -117,23 +120,29 @@ ones have an open PR.
 
 For each newly merged PR that links a Jira ticket (ticket key in title, body, or branch), compare
 the default branch with the ticket's acceptance criteria. If all are covered, move the ticket to
-`done_status`. If not, assign the gaps (see pass 1) or report them to the user. No Jira link
+`done_status`. If not, handle the gaps (see pass 1) or report them to the user. No Jira link
 means no Jira change.
 
-### 1. Assign tickets (last, and only under the limit)
+### 1. Implement or assign tickets (last, and only under the limit)
 
-Count open PRs first. If more than `max_open_prs`, assign nothing and say why. If `agents` is not
-configured, report the next eligible ticket and skip assignment.
+Count open PRs first. If more than `max_open_prs`, do not start more work and say why.
 
-Otherwise take the next ticket in `todo_status` by priority, read it, skip unclear or
-already-delivered ones, then apply the configured assignment convention (`assign_labels`, plus
-assignee if configured) and move the ticket to `in_progress_status`. Agents that poll
-`in_progress_status` pick it up from there.
+Take the next ticket in `todo_status` by priority, read it, and skip unclear or already-delivered
+ones.
+
+- **Agent mode** (`agents` configured): apply the configured assignment convention
+  (`assign_labels`, plus assignee if configured) and move the ticket to `in_progress_status`.
+  Agents that poll `in_progress_status` pick it up from there.
+- **Self mode** (no `agents`): do not add agent labels or mentions. Move the ticket to
+  `in_progress_status`, implement it yourself following the repo's documented conventions, run
+  its checks, and open a PR linking the ticket. Use `speckit-auto` when installed and its
+  pipeline fits the repo; otherwise implement directly in a worktree.
 
 ## Report format
 
 End each pass with: open PR count, PRs ready to merge, PRs waiting on an agent, PRs you took
-over, tickets moved, and questions for the user. Say what you did not check.
+over or fixed, tickets moved or implemented, and questions for the user. Say what you did not
+check.
 
 ## Rules learned
 
