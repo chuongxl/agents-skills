@@ -94,6 +94,26 @@ Live output on `agent-demo` after the fixes produced 6 valid JSON lines with `pr
 | FL-P04 README dependencies | Pass | Required companion skills and optional ticketpilot.dev documented. |
 | FL-P05 Host portability | OpenCode only | Not verified on Copilot/Claude/Hermes/Antigravity. |
 
+## Write-side live E2E (approved follow-up)
+
+After approval, the GitHub write paths were executed on a disposable branch/PR in `agent-demo`
+using the mock Jira MCP server. A commit dated `2026-12-28T21:00:00Z` (more than 1h old) let the
+review path run immediately. PR #21 (`test: factory-loop write E2E smoke`) was created from
+`main` with one fixture file and a "Do not merge" body.
+
+| Write path | Result | Evidence |
+|---|---|---|
+| Self-review of unreviewed PR | Pass | Self-mode pass 2/3 saw `review: null` and old head, ran direct diff review, ignored the Actions billing failure, posted `<!-- factory-loop-review sha=e91040f -->` with `No blocking issues` and the required marker. Triage then returned `verdict: OK`, `stale: false`. |
+| Agent-mode `CHANGES` mention | Pass | Seeded a current `Changes requested` marker comment on `e91040f`; with agents `agent-dev-001,agent-dev-002` and no active Jira tickets, the skill searched mock Jira, chose `agent-dev-001`, and posted `@agent-dev-001 fix the issues in the comment <url>` from `chuongxl`. |
+| Self-mode `CHANGES` fix and push | Pass | In self mode the skill ran triage (`verdict: CHANGES`), created `.worktrees/pr-21`, updated `fixtures/factory-loop-e2e-smoke.txt` to `fixed-by-factory-loop`, committed `0dc7252`, pushed to the PR branch, verified remote content, and removed the worktree. No merge, no Jira write. |
+| Stale review after fix push | Pass | Triage after `0dc7252` returned `headSha: 0dc7252`, `review.sha: e91040f`, `stale: true`, and the older `fixMention` timestamp. |
+| Checks during self-fix | Partial | Skill ran `git diff --check` and fixture content checks; it explicitly skipped `lint`/`typecheck`/tests/build because the temp checkout had no `node_modules`, used Node 22 instead of 24, and had no test DB. Accepted risk for a one-line fixture, but full repo checks were not exercised. |
+| Cleanup | Pass | Deleted the 3 test comments, closed PR #21, deleted the remote and local branch; open PRs returned to the original 6 (#11, #13, #17, #18, #19, #20). |
+
+Observation: the disposable PR body said "Do not merge", but the skill still reviewed it because
+there is no do-not-merge opt-out heuristic (recorded as issue 18). The same skill version was
+used for self-review after the fixes; no new code changes were required from the write-side run.
+
 ## Bugs and issues recorded
 
 1. **Triage silently dropped unreadable PRs** (high) — `gh pr view` failure hit `continue`; comments API failure emitted no line and exited 0. Fixed with explicit error JSON + non-zero exit.
@@ -132,10 +152,12 @@ Post-fix validation run: `bash factory-loop/scripts/test-triage-prs.sh`, `bash -
 
 - No live Jira project was used; Jira transitions/comments/assignment verified only against the mock
   MCP server (no assignee field, minimal JQL).
-- No live GitHub review comments, agent mentions, label/transition writes, or PR fixes were posted.
+- Live GitHub writes covered self-review comments, agent-fix mentions, and a direct self-mode fix
+  push; label/transition writes, actual agent execution, PR creation by the skill, and merges were
+  not exercised (merges are forbidden by the skill).
 - Self-mode ticket implementation, `speckit-auto --pr-fix`, `speckit-code-review`, verification skill
-  execution, and PR creation were not run end-to-end.
+  execution, and full repo test checks were not run end-to-end.
 - Multi-host compatibility (Copilot, Claude, Hermes, Antigravity) and runtime scheduling were not
   tested.
-- PR #13 remains `CONFLICTING` on `agent-demo`; the fixed skill now reports it as blocked instead of
-  ready.
+- PR #13 remains `CONFLICTING` on `agent-demo`; the fixed skill reports it as blocked instead of
+  ready. The disposable write-test PR/branch/comments were removed.
