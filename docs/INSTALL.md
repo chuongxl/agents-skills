@@ -56,8 +56,8 @@ cp speckit-auto/assets/opencode/speckit-auto.md ~/.config/opencode/commands/spec
 
 For a repo-local command instead, copy to `.opencode/commands/<skill>.md`. OpenCode discovers
 `.md` command files at session start, so restart the session after copying. Then start a skill
-with `/speckit-auto`, `/speckit-code-review`, `/job-security-scan`, `/how`, or
-`/create-verification-skill`.
+with `/speckit-auto`, `/speckit-code-review`, `/job-security-scan`, `/how`,
+`/create-verification-skill`, or `/factory-loop`.
 
 ### Antigravity
 
@@ -94,6 +94,7 @@ mid-run.
 | `speckit-auto` | `speckit-code-review`, `create-verification-skill` (conditional — only needed if Stage 05 verification is opted into) |
 | `speckit-code-review` | — |
 | `job-security-scan` | — |
+| `factory-loop` | `speckit-auto`, `speckit-code-review`, `how`, `create-verification-skill` (optional: ticketpilot.dev agent fleet) |
 
 For `speckit-auto` you effectively want the speckit-related skills installed
 together — `speckit-code-review` and `speckit-auto` unconditionally,
@@ -127,6 +128,17 @@ install the bundled command templates (see step 2) to run `/speckit-auto ...` (a
 skills the same way); otherwise put the same flags in a natural-language message and ask the agent
 to use the `speckit-auto` skill. `speckit-auto` auto-detects the host at runtime via
 `references/shared/host-adaptation.md`.
+
+### `factory-loop`
+
+Needs `bash`, `jq`, `git`, the `gh` CLI, a connected Jira MCP server, and the companion skills
+`speckit-auto`, `speckit-code-review`, `how`, and `create-verification-skill`. Optional:
+ticketpilot.dev for the hosted `agentops-client` agent fleet. Authenticate GitHub with
+`gh auth login` or by exporting `GH_TOKEN`/`GITHUB_TOKEN` in the agent's shell; connect and
+authenticate Jira through the runtime's MCP configuration. The skill asks for the target GitHub
+repo, Jira project, and `agentops-client` names on setup, then detects the target repo's own
+stack from its docs and CI files. If no agent names are given, it runs in self mode and
+implements tickets and PR fixes directly.
 
 ## Keeping Installs Consistent
 
