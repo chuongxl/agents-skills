@@ -22,8 +22,8 @@ case "$*" in
   "pr view 9"*)
     echo "HTTP 404: Not Found" >&2; exit 1 ;;
   "pr view 7"*)
-    printf 'abc1234\t2026-01-01T00:00:00Z\t%s\t%s\t%s\n' \
-      "${FAKE_BASE:-main}" "${FAKE_MERGEABLE:-MERGEABLE}" "${FAKE_DRAFT:-false}"
+    printf '{"headRefOid":"abc1234","commits":[{"committedDate":"2026-01-01T00:00:00Z"}],"baseRefName":"%s","mergeable":"%s","mergeStateStatus":"CLEAN","isDraft":%s,"labels":[{"name":"do-not-merge"}],"reviewDecision":"%s","latestReviews":[{"author":{"login":"reviewer"},"state":"APPROVED","submittedAt":"2026-01-01T00:05:00Z"}],"reviewRequests":[{"login":"requested-user"}],"statusCheckRollup":[{"__typename":"CheckRun","name":"verify","status":"COMPLETED","conclusion":"SUCCESS","workflowName":"CI"},{"__typename":"StatusContext","context":"Vercel","state":"PENDING","targetUrl":"https://x"}]}\n' \
+      "${FAKE_BASE:-main}" "${FAKE_MERGEABLE:-MERGEABLE}" "${FAKE_DRAFT:-false}" "${FAKE_REVIEW_DECISION:-APPROVED}"
     ;;
   "api repos/acme/app/issues/7/comments"*)
     case "$scenario" in
@@ -57,12 +57,17 @@ out=$(run full)
 echo "$out" | jq -e '
   .pr=="7" and .headSha=="abc1234" and .headAt=="2026-01-01T00:00:00Z"
   and .base=="main" and .stacked==false and .mergeable=="MERGEABLE" and .draft==false
+  and .mergeStateStatus=="CLEAN" and .labels==["do-not-merge"]
+  and .reviewDecision=="APPROVED"
+  and .reviews==[{"author":"reviewer","state":"APPROVED","at":"2026-01-01T00:05:00Z"}]
+  and .reviewRequests==["requested-user"]
+  and .checksSummary=={"total":2,"success":1,"failure":0,"pending":1,"skipped":0}
   and .review.sha=="abc1234" and .review.stale==false and .review.verdict=="CHANGES"
   and .follow.agent=="agent-1" and (.fixMention.text|startswith("@agent-1 fix"))' >/dev/null
 
-# Stacked base, conflicting mergeable, and draft flags.
-out=$(FAKE_BASE=feature/base FAKE_MERGEABLE=CONFLICTING FAKE_DRAFT=true run full)
-echo "$out" | jq -e '.stacked==true and .mergeable=="CONFLICTING" and .draft==true' >/dev/null
+# Stacked base, conflicting mergeable, draft flag, and review decision override.
+out=$(FAKE_BASE=feature/base FAKE_MERGEABLE=CONFLICTING FAKE_DRAFT=true FAKE_REVIEW_DECISION=CHANGES_REQUESTED run full)
+echo "$out" | jq -e '.stacked==true and .mergeable=="CONFLICTING" and .draft==true and .reviewDecision=="CHANGES_REQUESTED"' >/dev/null
 
 # Verdicts, including FAILED via ENOENT and stale review detection.
 for pair in "ok:OK:false" "changes:CHANGES:false" "failed:FAILED:false" "pending:PENDING_OR_CLAIM:false" "stale:OK:true"; do

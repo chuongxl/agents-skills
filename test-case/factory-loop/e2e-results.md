@@ -161,3 +161,23 @@ Post-fix validation run: `bash factory-loop/scripts/test-triage-prs.sh`, `bash -
   tested.
 - PR #13 remains `CONFLICTING` on `agent-demo`; the fixed skill reports it as blocked instead of
   ready. The disposable write-test PR/branch/comments were removed.
+
+## Phase 0/1 local validation (state, locks, notifications, PR snapshot)
+
+Added `factory-loop/ROADMAP.md` and implemented Phase 0/1 in `scripts/factory-state.sh`,
+`scripts/notify.sh`, and an extended `scripts/triage-prs.sh`. Verified locally:
+
+- `bash factory-loop/scripts/test-factory-state.sh` — init/repo guard, state updates, cursors,
+  `once`/`forget` idempotency, lock contention, wrong-owner unlock, lease expiry, dead-writer
+  state-lock recovery, parallel update serialization, audit log, dry-run non-mutation.
+- `bash factory-loop/scripts/test-notify.sh` — dedupe, failed-send retry, dry-run, missing args.
+- `bash factory-loop/scripts/test-triage-prs.sh` — existing verdict/follow/fix/stale/stacked
+  cases plus extended fields (`mergeStateStatus`, labels, review decision, reviews, review
+  requests, normalized checks, `checksSummary`).
+- Live read-only triage on `chuongxl/agent-demo` emitted the extended JSON fields with clean
+  stdout.
+- `bash -n factory-loop/scripts/*.sh`, `python3 tools/validate_skills.py`, and
+  `python3 tools/test_validate_skills.py` passed.
+
+Not exercised in Phase 0/1: real Jira MCP flow through new state/notify wiring, live PR writes
+using idempotency keys, opt-in merge/deploy (planned for later phases).
